@@ -315,14 +315,14 @@ class GenerateScripts:
         self.zsh_functions = ZSHFunctions()
 
         self.files = [
-            "Applications/OpenCore-Patcher.app",
+            "Applications/OpenCore-W.app",
             "Library/Application Support/Dortania/Update.plist",
-            "Library/Application Support/Dortania/OpenCore-Patcher.app",
+            "Library/Application Support/Dortania/OpenCore-W.app",
             "Library/PrivilegedHelperTools/com.dortania.opencore-legacy-patcher.privileged-helper"
         ]
 
         self.additional_auto_pkg_files = [
-            "Library/LaunchAgents/com.dortania.opencore-legacy-patcher.auto-patch.plist"
+            "Library/LaunchAgents/com.andrerizzo.opencore-w-patcher.auto-patch.plist"
         ]
 
 
@@ -429,10 +429,10 @@ class GenerateScripts:
         _script += "\n"
 
         _script += "helperPath=\"Library/PrivilegedHelperTools/com.dortania.opencore-legacy-patcher.privileged-helper\"\n"
-        _script += "mainAppPath=\"Library/Application Support/Dortania/OpenCore-Patcher.app\"\n"
-        _script += "shimAppPath=\"Applications/OpenCore-Patcher.app\"\n"
+        _script += "mainAppPath=\"Library/Application Support/Dortania/OpenCore-W.app\"\n"
+        _script += "shimAppPath=\"Applications/OpenCore-W.app\"\n"
         if is_autopkg:
-            _script += "executablePath=\"$mainAppPath/Contents/MacOS/OpenCore-Patcher\"\n"
+            _script += "executablePath=\"$mainAppPath/Contents/MacOS/OpenCore-W\"\n"
 
         _script += "\n\n"
 

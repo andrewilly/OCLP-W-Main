@@ -53,9 +53,9 @@ class UpdateFrame(wx.Frame):
 
 
         if url == "" or version_label == "":
-            dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
-            if dict:
-                version_label = dict["Version"]
+            update_dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
+            if update_dict:
+                version_label = update_dict["Version"]
                 url = dict["Link"]
             else:
                 wx.MessageBox("Failed to get update info", "Critical Error")
@@ -238,5 +238,5 @@ class UpdateFrame(wx.Frame):
         """
         Launches newly installed update
         """
-        logging.info("Launching update: '/Library/Application Support/Dortania/OpenCore-Patcher.app'")
-        subprocess.Popen(["/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher", "--update_installed"])
+        logging.info("Launching update: '/Library/Application Support/Dortania/OpenCore-W.app'")
+        subprocess.Popen(["/Library/Application Support/Dortania/OpenCore-W.app/Contents/MacOS/OpenCore-W", "--update_installed"])

@@ -27,7 +27,8 @@ from ..support import (
     network_handler,
     kdk_handler,
     metallib_handler,
-    subprocess_wrapper
+    subprocess_wrapper,
+    autopkg_assets
 )
 
 
@@ -48,6 +49,8 @@ class macOSInstallerFlashFrame(wx.Frame):
         self.progress_bar_animation: gui_support.GaugePulseCallback = None
 
         self.frame_modal: wx.Dialog = None
+
+        self._autopkg_pkg_path: Path = None
 
         self._generate_elements()
 
@@ -302,6 +305,7 @@ class macOSInstallerFlashFrame(wx.Frame):
         thread.start()
 
         # Wait for installer to be created
+        poll_interval = 1.0  # Check progress every second instead of 0.01s
         while thread.is_alive():
             try:
                 total_bytes_written = float(utilities.monitor_disk_output(root_disk))
@@ -316,7 +320,7 @@ class macOSInstallerFlashFrame(wx.Frame):
             wx.CallAfter(progress_bar.SetValue, bytes_written)
 
             wx.Yield()
-            thread.join(timeout=self.constants.thread_sleep_interval)
+            thread.join(timeout=poll_interval)
 
         if self.result is False:
             logging.error("Failed to flash installer, cannot continue.")
@@ -411,12 +415,22 @@ class macOSInstallerFlashFrame(wx.Frame):
 
     def _auto_package_handler(self):
         """
-        Function's main goal is to grab the correct AutoPkg-Assets.pkg and unzip it
-        Note the following:
-            - When running a release build, pull from Github's release page with the same versioning
-            - When running from source/unable to find on Github, use the nightly.link variant
-            - If nightly also fails, fall back to the manually uploaded variant
+        Funzione che recupera AutoPkg-Assets.pkg, in ordine di preferenza:
+            1. asset locale gia' presente (cache, payloads, accanto all'app)
+            2. generazione locale con pkgbuild (fork senza release su GitHub)
+            3. rete: release GitHub / fallback nightly (comportamento upstream)
         """
+        assets = autopkg_assets.AutoPkgAssets(self.constants)
+
+        local = assets.resolve_existing()
+        if local is None:
+            local = assets.build_locally()
+
+        if local is not None:
+            logging.info(f"Using local AutoPkg-Assets: {local}")
+            self._autopkg_pkg_path = Path(local)
+            return
+
         link = self.constants.installer_pkg_url
         if network_handler.NetworkUtilities(link).validate_link() is False:
             logging.info("Stock Install.pkg is missing on Github, falling back to Nightly")
@@ -438,16 +452,19 @@ class macOSInstallerFlashFrame(wx.Frame):
         # Download thread will re-enable Idle Sleep after downloading
         utilities.disable_sleep_while_running()
         if not str(path).endswith(".zip"):
+            self._autopkg_pkg_path = Path(self.constants.installer_pkg_path)
             return
         if Path(self.constants.installer_pkg_path).exists():
             subprocess.run(["/bin/rm", self.constants.installer_pkg_path])
         subprocess.run(["/usr/bin/ditto", "-V", "-x", "-k", "--sequesterRsrc", "--rsrc", self.constants.installer_pkg_zip_path, self.constants.payload_path])
+        self._autopkg_pkg_path = Path(self.constants.installer_pkg_path)
 
 
     def _install_installer_pkg(self, disk):
         disk = disk + "s2" # ESP sits at 1, and we know macOS will have created the main partition at 2
 
-        if not Path(self.constants.installer_pkg_path).exists():
+        pkg_path = Path(self._autopkg_pkg_path) if self._autopkg_pkg_path else Path(self.constants.installer_pkg_path)
+        if not pkg_path.exists():
             return
 
         path = utilities.grab_mount_point_from_disk(disk)
@@ -461,7 +478,7 @@ class macOSInstallerFlashFrame(wx.Frame):
             return
 
         subprocess.run(["/bin/mkdir", "-p", f"{path}/Library/Packages/"])
-        subprocess.run(generate_copy_arguments(self.constants.installer_pkg_path, f"{path}/Library/Packages/"))
+        subprocess.run(generate_copy_arguments(pkg_path, f"{path}/Library/Packages/"))
 
         # Chainload KDK and Metallib
         self._chainload_metallib(os_version["ProductBuildVersion"], os_version["ProductVersion"], Path(path + "/Library/Packages/"))

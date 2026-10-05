@@ -1062,12 +1062,12 @@ Hardware Information:
     def on_sip_value(self, event: wx.Event) -> None:
         """
         """
-        dict = sip_data.system_integrity_protection.csr_values_extended[f"CSR_{event.GetEventObject().GetLabel()}"]
+        csr_value = sip_data.system_integrity_protection.csr_values_extended[f"CSR_{event.GetEventObject().GetLabel()}"]
 
         if event.GetEventObject().GetValue() is True:
-            self.sip_value = self.sip_value + dict["value"]
+            self.sip_value = self.sip_value + csr_value["value"]
         else:
-            self.sip_value = self.sip_value - dict["value"]
+            self.sip_value = self.sip_value - csr_value["value"]
 
         if hex(self.sip_value) == "0x0":
             self.constants.custom_sip_value = None

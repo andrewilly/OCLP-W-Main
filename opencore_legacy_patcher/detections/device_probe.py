@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Optional, Type, Union
 
 from . import ioreg
 
+from ..constants import OCLP_NVRAM_UUID
 from ..support import utilities
 
 from ..datasets import (
@@ -880,14 +881,14 @@ class Computer:
         ioreg.IOObjectRelease(entry)
 
         # Real model
-        self.real_model = utilities.get_nvram("oem-product", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True) or self.reported_model
-        self.real_board_id = utilities.get_nvram("oem-board", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True) or self.reported_board_id
-        self.build_model = utilities.get_nvram("OCLP-Model", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
+        self.real_model = utilities.get_nvram("oem-product", OCLP_NVRAM_UUID, decode=True) or self.reported_model
+        self.real_board_id = utilities.get_nvram("oem-board", OCLP_NVRAM_UUID, decode=True) or self.reported_board_id
+        self.build_model = utilities.get_nvram("OCLP-Model", OCLP_NVRAM_UUID, decode=True)
 
         # OCLP version
-        self.oclp_version = utilities.get_nvram("OCLP-Version", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
-        self.opencore_version = utilities.get_nvram("opencore-version", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
-        self.opencore_path = utilities.get_nvram("boot-path", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
+        self.oclp_version = utilities.get_nvram("OCLP-Version", OCLP_NVRAM_UUID, decode=True)
+        self.opencore_version = utilities.get_nvram("opencore-version", OCLP_NVRAM_UUID, decode=True)
+        self.opencore_path = utilities.get_nvram("boot-path", OCLP_NVRAM_UUID, decode=True)
 
         # SecureBoot Variables
         self.secure_boot_model = utilities.check_secure_boot_model()

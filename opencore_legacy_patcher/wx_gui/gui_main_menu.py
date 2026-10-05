@@ -94,8 +94,14 @@ class MainFrame(wx.Frame):
         version_label.Centre(wx.HORIZONTAL)
         version_label.SetForegroundColour(wx.Colour(128, 128, 128))
 
+        # Custom build label
+        custom_label = wx.StaticText(self, label="Build personalizzata di Andre Willy Rizzo", pos=(-1, version_label.GetPosition()[1] + 25))
+        custom_label.SetFont(gui_support.font_factory(11, wx.FONTWEIGHT_NORMAL))
+        custom_label.SetForegroundColour(wx.Colour(100, 100, 100))
+        custom_label.Centre(wx.HORIZONTAL)
+
         # Text: Model: {Build or Host Model}
-        model_label = wx.StaticText(self, label=f"Model: {self.constants.custom_model or self.constants.computer.real_model}", pos=(-1, version_label.GetPosition()[1] + 30))
+        model_label = wx.StaticText(self, label=f"Model: {self.constants.custom_model or self.constants.computer.real_model}", pos=(-1, custom_label.GetPosition()[1] + 25))
         model_label.SetFont(gui_support.font_factory(13, wx.FONTWEIGHT_NORMAL))
         model_label.Centre(wx.HORIZONTAL)
         self.model_label = model_label
@@ -278,8 +284,8 @@ class MainFrame(wx.Frame):
 
         self.constants.ignore_updates = False
         self.constants.has_checked_updates = True
-        dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
-        if not dict:
+        update_dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
+        if not update_dict:
             return
 
         version = dict["Version"]

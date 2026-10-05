@@ -64,9 +64,9 @@ class StartAutomaticPatching:
             logging.info("- Auto Patch option is not supported on TUI, please use GUI")
             return
 
-        dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
-        if dict:
-            version = dict["Version"]
+        update_dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
+        if update_dict:
+            version = update_dict["Version"]
             logging.info(f"- Found new version: {version}")
 
             app = wx.App()

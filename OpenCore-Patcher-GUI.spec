@@ -3,6 +3,7 @@
 import os
 import sys
 import time
+import platform
 import subprocess
 
 from pathlib import Path
@@ -49,16 +50,16 @@ exe = EXE(pyz,
           a.scripts,
           [],
           exclude_binaries=True,
-          name='OpenCore-Patcher',
-          debug=False,
-          bootloader_ignore_signals=False,
-          strip=False,
-          upx=True,
-          console=False,
-          disable_windowed_traceback=False,
-          target_arch="universal2",
-          codesign_identity=None,
-          entitlements_file=None)
+           name='OpenCore-W',
+           debug=False,
+           bootloader_ignore_signals=False,
+           strip=False,
+           upx=True,
+           console=False,
+           disable_windowed_traceback=False,
+           target_arch=os.environ.get("OCLP_TARGET_ARCH", platform.machine()),
+           codesign_identity=None,
+           entitlements_file=None)
 
 coll = COLLECT(exe,
                a.binaries,
@@ -67,17 +68,18 @@ coll = COLLECT(exe,
                strip=False,
                upx=True,
                upx_exclude=[],
-               name='OpenCore-Patcher')
+               name='OpenCore-W')
 
 app = BUNDLE(coll,
-             name='OpenCore-Patcher.app',
-             icon="payloads/Icon/AppIcons/OC-Patcher.icns",
-             bundle_identifier="com.dortania.opencore-legacy-patcher",
+             name='OpenCore-W.app',
+             icon="payloads/Icon/AppIcons/OC-W.icns",
+             bundle_identifier="com.andrerizzo.opencore-w-patcher",
              info_plist={
-                "CFBundleName": "OpenCore Legacy Patcher",
+                "CFBundleName": "OpenCore-W Patcher",
+                "CFBundleDisplayName": "OpenCore-W",
                 "CFBundleVersion": constants.Constants().patcher_version,
                 "CFBundleShortVersionString": constants.Constants().patcher_version,
-                "NSHumanReadableCopyright": constants.Constants().copyright_date,
+                "NSHumanReadableCopyright": "Build personalizzata di Andre Willy Rizzo",
                 "LSMinimumSystemVersion": "10.10.0",
                 "NSRequiresAquaSystemAppearance": False,
                 "NSHighResolutionCapable": True,

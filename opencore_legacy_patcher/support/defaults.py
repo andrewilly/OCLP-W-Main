@@ -7,6 +7,7 @@ import plistlib
 
 from pathlib import Path
 
+from ..constants import OCLP_NVRAM_UUID
 from .. import constants
 
 from ..detections import device_probe
@@ -181,8 +182,8 @@ class GenerateDefaults:
         if "-v" in (utilities.get_nvram("boot-args") or ""):
             self.constants.verbose_debug = True
 
-        self.constants.custom_serial_number = utilities.get_nvram("OCLP-Spoofed-SN", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
-        self.constants.custom_board_serial_number = utilities.get_nvram("OCLP-Spoofed-MLB", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
+        self.constants.custom_serial_number = utilities.get_nvram("OCLP-Spoofed-SN", OCLP_NVRAM_UUID, decode=True)
+        self.constants.custom_board_serial_number = utilities.get_nvram("OCLP-Spoofed-MLB", OCLP_NVRAM_UUID, decode=True)
         if self.constants.custom_serial_number is None or self.constants.custom_board_serial_number is None:
             # If either variables are missing, we assume something is wrong with the spoofed variables and reset
             self.constants.custom_serial_number = ""
@@ -248,7 +249,6 @@ class GenerateDefaults:
         # 14.0: Modern Wireless chipsets require root patching
         if self.model in smbios_data.smbios_dictionary:
             if smbios_data.smbios_dictionary[self.model]["Max OS Supported"] < os_data.os_data.sonoma:
-                self.constants.sip_status = True
                 self.constants.sip_status = False
                 self.constants.secure_status = False
                 self.constants.disable_cs_lv = True

@@ -34,6 +34,7 @@ class GenerateDiskImages:
             "OpenCore",
             "Tools",
             "Launch Services",
+            "PrivilegedHelperTool",
         ]
 
         whitelist_files = []

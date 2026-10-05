@@ -1,5 +1,30 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w1
+Rebase sul codice upstream 3.0.0-rc.2 (Tahoe) mantenendo il lavoro custom del fork.
+Componenti: OpenCore 1.0.7 (1.0.8 escluso: panic USB all'avvio), PatcherSupportPkg 2.0.1,
+kext dal canale CI Dortania aggiornati.
+
+Lavoro custom del fork mantenuto in questa linea:
+- downloader a chunk paralleli con retry/passate e resume
+- installer con directory stabile e skip se il pkg e' gia' valido
+- AutoPkg-Assets risolto/generato in locale (nessuna release GitHub richiesta)
+- guardie di build: verifica componenti (con pin OpenCore), validazione config, schema version-aware
+
+Storico della linea fork 2.5.x (pre-rebase, conservato per riferimento):
+- 2.5.13 OpenCore riportato a 1.0.7 + pin anti-1.0.8; schema config version-aware
+- 2.5.12 validazione config in build (rebuild.sh step 0b); modulo config_schema condiviso
+- 2.5.11 fix schema OpenCore 1.0.8 (chiave HideVerbose)
+- 2.5.10 componenti aggiornati (PatcherSupportPkg 1.9.7, WhateverGreen 1.7.2, AppleALC 1.9.9, AirportBrcmFixup 2.2.2)
+- 2.5.9 AutoPkg-Assets risolto/generato in locale con pkgbuild
+- 2.5.8 fix NameError nell'estrazione dell'installer
+- 2.5.7 path installer stabile + skip se pkg valido (fix race su payload_path)
+- 2.5.6 fix crash GUI download (attributo downloaded_file_size)
+- 2.5.5 downloader a chunk brevi con coda worker
+- 2.5.4 passate multiple anti-stallo
+- 2.5.3 fix/indurimento downloader turbo + KDK Tahoe (modern_audio)
+- 2.5.2 fix loop aggiornamenti stessa versione
+
 ## 3.0.0
 - Implement macOS Tahoe support (EduCovas & ASentientBot)
 - Implement improved wireless patches (EduCovas)

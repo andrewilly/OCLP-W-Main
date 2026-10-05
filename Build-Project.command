@@ -14,7 +14,8 @@ from ci_tooling.build_modules import (
     application,
     disk_images,
     package,
-    sign_notarize
+    sign_notarize,
+    version_check
 )
 
 
@@ -43,6 +44,7 @@ def main() -> None:
     # Local Build Parameters
     parser.add_argument("--reset-dmg-cache", action="store_true", help="Redownload PatcherSupportPkg.dmg and regenerate payloads.dmg", default=False)
     parser.add_argument("--reset-pyinstaller-cache", action="store_true", help="Clean PyInstaller Cache", default=False)
+    parser.add_argument("--skip-version-check", action="store_true", help="Skip checking for latest OpenCore/PatcherSupportPkg versions", default=False)
 
     # CI/CD Parameters for individual steps
     # If not specified, will run all steps
@@ -71,6 +73,19 @@ def main() -> None:
     os.chdir(Path(__file__).resolve().parent)
 
 
+    if not args.skip_version_check:
+        print("=== Verifica aggiornamenti componenti ===")
+        version_check.check_opencore()
+        version_check.check_patcher_support_pkg()
+        kexts_updated = version_check.check_kexts()
+        if kexts_updated > 0:
+            print(f"  {kexts_updated} kext aggiornati — rigenero payloads.dmg")
+            from ci_tooling.build_modules.disk_images import GenerateDiskImages
+            gen = GenerateDiskImages(reset_dmg_cache=True)
+            gen._delete_extra_binaries()
+            gen._generate_payloads_dmg()
+        print("")
+
     if (args.run_as_individual_steps is False) or (args.run_as_individual_steps and args.prepare_assets):
         # Prepare workspace
         disk_images.GenerateDiskImages(args.reset_dmg_cache).generate()
@@ -95,9 +110,9 @@ def main() -> None:
             analytics_endpoint=args.analytics_endpoint,
         ).generate()
 
-        # Sign OpenCore-Patcher.app
+        # Sign OpenCore-W.app
         sign_notarize.SignAndNotarize(
-            path=Path("dist/OpenCore-Patcher.app"),
+            path=Path("dist/OpenCore-W.app"),
             signing_identity=args.application_signing_identity,
             notarization_apple_id=args.notarization_apple_id,
             notarization_password=args.notarization_password,
@@ -107,7 +122,7 @@ def main() -> None:
 
 
     if (args.run_as_individual_steps is False) or (args.run_as_individual_steps and args.prepare_package):
-        # Build OpenCore-Patcher.pkg and OpenCore-Patcher-Uninstaller.pkg
+        # Build OpenCore-W.pkg and OpenCore-W-Uninstaller.pkg
         package.GeneratePackage().generate()
 
         # Sign OpenCore-Patcher.pkg

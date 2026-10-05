@@ -39,7 +39,9 @@ class SysPatchStartFrame(wx.Frame):
     Create a frame for root patching
     Uses a Modal Dialog for smoother transition from other frames
     """
-    def __init__(self, parent: wx.Frame, title: str, global_constants: constants.Constants, screen_location: tuple = None, patches: dict = {}):
+    def __init__(self, parent: wx.Frame, title: str, global_constants: constants.Constants, screen_location: tuple = None, patches: dict = None):
+        if patches is None:
+            patches = {}
         logging.info("Initializing Root Patching Frame")
 
         self.title = title
@@ -226,7 +228,9 @@ class SysPatchStartFrame(wx.Frame):
         return True
 
 
-    def _generate_modal(self, patches: dict = {}, variant: str = "Root Patching"):
+    def _generate_modal(self, patches: dict = None, variant: str = "Root Patching"):
+        if patches is None:
+            patches = {}
         """
         Create UI for root patching/unpatching
         """

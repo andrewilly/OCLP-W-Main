@@ -17,6 +17,7 @@ import py_sip_xnu
 from pathlib import Path
 
 from .. import constants
+from ..constants import OCLP_NVRAM_UUID
 
 from ..detections import ioreg
 
@@ -207,7 +208,7 @@ def check_kext_loaded(bundle_id: str) -> str:
 
 
 def check_oclp_boot():
-    if get_nvram("OCLP-Version", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True):
+    if get_nvram("OCLP-Version", OCLP_NVRAM_UUID, decode=True):
         return True
     else:
         return False
@@ -245,7 +246,7 @@ def check_metal_support(device_probe, computer):
 
 def check_filevault_skip():
     # Check whether we can skip FileVault check with Root Patching
-    nvram = get_nvram("OCLP-Settings", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
+    nvram = get_nvram("OCLP-Settings", OCLP_NVRAM_UUID, decode=True)
     if nvram:
         if "-allow_fv" in nvram:
             return True
@@ -337,7 +338,7 @@ def cls():
     if check_cli_args() is None:
         # Our GUI does not support clear screen
         if not check_recovery():
-            os.system("cls" if os.name == "nt" else "clear")
+            subprocess.run("cls" if os.name == "nt" else "clear", shell=True)
         else:
             logging.info("\u001Bc")
 
@@ -499,12 +500,17 @@ def grab_mount_point_from_disk(disk):
 
 def monitor_disk_output(disk):
     # Returns MB written on drive
-    output = subprocess.check_output(["/usr/sbin/iostat", "-Id", disk])
-    output = output.decode("utf-8")
-    #  Grab second last entry (last is \n)
-    output = output.split(" ")
-    output = output[-2]
-    return output
+    # iostat can hang on disconnected disks, add timeout
+    try:
+        output = subprocess.run(
+            ["/usr/sbin/iostat", "-Id", disk],
+            capture_output=True, text=True, timeout=5
+        ).stdout
+    except (subprocess.TimeoutExpired, OSError):
+        return "0"
+    # Grab second last entry (last is \n)
+    output = output.strip().split()
+    return output[-1] if output else "0"
 
 
 def get_preboot_uuid() -> str:

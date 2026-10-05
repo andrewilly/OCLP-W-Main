@@ -96,16 +96,18 @@ class InstallerCreation():
             subprocess.run(["/bin/rm", "-rf", str(file)])
 
         # Copy installer to tmp
+        installer_size = sum(f.stat().st_size for f in Path(installer_path).rglob("*") if f.is_file())
         if can_copy_on_write(installer_path, ia_tmp) is False:
-            # Ensure we have enough space for the duplication when CoW is not supported
             space_available = utilities.get_free_space()
-            space_needed = Path(ia_tmp).stat().st_size
-            if space_available < space_needed:
+            if space_available < installer_size:
                 logging.info("Not enough free space to create installer.sh")
-                logging.info(f"{utilities.human_fmt(space_available)} available, {utilities.human_fmt(space_needed)} required")
+                logging.info(f"{utilities.human_fmt(space_available)} available, {utilities.human_fmt(installer_size)} required")
                 return False
 
-        subprocess.run(generate_copy_arguments(installer_path, ia_tmp))
+        result = subprocess.run(generate_copy_arguments(installer_path, ia_tmp))
+        if result.returncode != 0:
+            logging.info(f"Failed to copy installer to {ia_tmp}")
+            return False
 
         # Adjust installer_path to point to the copied installer
         installer_path = Path(ia_tmp) / Path(Path(installer_path).name)
@@ -135,10 +137,9 @@ class InstallerCreation():
 
         with script_location.open("w") as script:
             script.write(f'''#!/bin/bash
-erase_disk='/usr/sbin/diskutil eraseDisk HFS+ OCLP-Installer {disk}'
-if $erase_disk; then
-    "{createinstallmedia_path}" --volume /Volumes/OCLP-Installer --nointeraction{additional_args}
-fi
+set -e
+/usr/sbin/diskutil eraseDisk HFS+ OCLP-Installer {disk}
+"{createinstallmedia_path}" --volume /Volumes/OCLP-Installer --nointeraction{additional_args}
             ''')
         if Path(script_location).exists():
             return True

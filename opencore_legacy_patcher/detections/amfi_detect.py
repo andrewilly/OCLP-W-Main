@@ -4,6 +4,7 @@ amfi_detect.py: Determine AppleMobileFileIntegrity's OS configuration
 
 import enum
 
+from ..constants import OCLP_NVRAM_UUID
 from ..support import utilities
 from ..datasets import amfi_data
 
@@ -53,7 +54,7 @@ class AmfiConfigurationDetection:
         """
 
         boot_args = utilities.get_nvram("boot-args", decode=True)
-        oclp_args = utilities.get_nvram("OCLP-Settings", "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102", decode=True)
+        oclp_args = utilities.get_nvram("OCLP-Settings", OCLP_NVRAM_UUID, decode=True)
 
         if boot_args:
             self.boot_args = boot_args.split(" ")

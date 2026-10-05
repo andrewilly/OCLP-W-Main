@@ -2,8 +2,6 @@
 build.py: Class for generating OpenCore Configurations tailored for Macs
 """
 
-import copy
-import pickle
 import shutil
 import logging
 import zipfile
@@ -12,6 +10,7 @@ import plistlib
 from pathlib import Path
 from datetime import date
 
+from ..constants import OCLP_NVRAM_UUID
 from .. import constants
 
 from ..support import utilities
@@ -30,6 +29,7 @@ from . import (
     security,
     misc
 )
+from . import config_schema
 
 
 def rmtree_handler(func, path, exc_info) -> None:
@@ -84,10 +84,20 @@ class BuildOpenCore:
         ]:
             function(self.model, self.constants, self.config)
 
-        # Work-around ocvalidate
+        # OpenCore 1.0.7+ natively handles bootmgfw.efi as a blessed entry
+        # Only needed for older OpenCore versions
         if self.constants.validate is False:
-            logging.info("- Adding bootmgfw.efi BlessOverride")
-            self.config["Misc"]["BlessOverride"] += ["\\EFI\\Microsoft\\Boot\\bootmgfw.efi"]
+            oc_version = self.constants.opencore_version
+            needs_bless = True
+            try:
+                from packaging.version import Version
+                if Version(oc_version) >= Version("1.0.7"):
+                    needs_bless = False
+            except Exception:
+                pass
+            if needs_bless:
+                logging.info("- Adding bootmgfw.efi BlessOverride")
+                self.config["Misc"]["BlessOverride"] += ["\\EFI\\Microsoft\\Boot\\bootmgfw.efi"]
 
 
     def _generate_base(self) -> None:
@@ -117,6 +127,19 @@ class BuildOpenCore:
         logging.info("- Adding config.plist for OpenCore")
         shutil.copy(self.constants.plist_template, self.constants.oc_folder)
         self.config = plistlib.load(Path(self.constants.plist_path).open("rb"))
+        self._upgrade_config_schema()
+
+
+    def _upgrade_config_schema(self) -> None:
+        """
+        Adequa la config alla versione di OpenCore in uso (vedi config_schema.py).
+
+        OpenCore 1.0.8 ha reso obbligatoria la chiave 'HideVerbose' in ogni voce di
+        UEFI/Drivers: senza di essa il bootloader non deserializza la configurazione
+        e si ferma all'avvio (la config del fork e' nata per la 1.0.7).
+        """
+
+        config_schema.upgrade_config_schema(self.config, self.constants.opencore_version)
 
 
     def _set_revision(self) -> None:
@@ -127,16 +150,54 @@ class BuildOpenCore:
         self.config["#Revision"]["Build-Version"] = f"{self.constants.patcher_version} - {date.today()}"
         if not self.constants.custom_model:
             self.config["#Revision"]["Build-Type"] = "OpenCore Built on Target Machine"
-            computer_copy = copy.copy(self.constants.computer)
-            computer_copy.ioregistry = None
-            self.config["#Revision"]["Hardware-Probe"] = pickle.dumps(computer_copy)
+            self.config["#Revision"]["Hardware-Probe"] = plistlib.dumps(self._computer_to_plist(self.constants.computer))
         else:
             self.config["#Revision"]["Build-Type"] = "OpenCore Built for External Machine"
         self.config["#Revision"]["OpenCore-Version"] = f"{self.constants.opencore_version} - {'DEBUG' if self.constants.opencore_debug is True else 'RELEASE'}"
         self.config["#Revision"]["Original-Model"] = self.model
-        self.config["NVRAM"]["Add"]["4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"]["OCLP-Version"] = f"{self.constants.patcher_version}"
-        self.config["NVRAM"]["Add"]["4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"]["OCLP-Model"] = self.model
+        self.config["NVRAM"]["Add"][OCLP_NVRAM_UUID]["OCLP-Version"] = f"{self.constants.patcher_version}"
+        self.config["NVRAM"]["Add"][OCLP_NVRAM_UUID]["OCLP-Model"] = self.model
 
+
+    @staticmethod
+    def _computer_to_plist(computer) -> dict:
+        from dataclasses import fields, is_dataclass
+        def _to_dict(obj):
+            if obj is None:
+                return None
+            if isinstance(obj, (str, int, float, bool)):
+                return obj
+            if isinstance(obj, (list, tuple)):
+                converted = [_to_dict(v) for v in obj]
+                return [v for v in converted if v is not None] or None
+            if isinstance(obj, dict):
+                result = {}
+                for k, v in obj.items():
+                    val = _to_dict(v)
+                    if val is not None:
+                        result[str(k)] = val
+                return result or None
+            if is_dataclass(obj):
+                result = {}
+                for f in fields(obj):
+                    if f.name == "ioregistry":
+                        continue
+                    try:
+                        raw = getattr(obj, f.name)
+                    except AttributeError:
+                        continue
+                    val = _to_dict(raw)
+                    if val is not None:
+                        result[f.name] = val
+                return result or None
+            if isinstance(obj, bytes):
+                try:
+                    return obj.decode("utf-8")
+                except (UnicodeDecodeError, UnicodeError):
+                    return obj.hex()
+            return str(obj)
+        result = _to_dict(computer)
+        return result if result is not None else {}
 
     def _save_config(self) -> None:
         """

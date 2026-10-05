@@ -3,6 +3,8 @@ constants.py: Defines versioning, file paths and other settings for the patcher
 """
 
 from pathlib   import Path
+
+OCLP_NVRAM_UUID: str = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"
 from typing    import Optional
 from packaging import version
 
@@ -13,7 +15,7 @@ from .detections import device_probe
 class Constants:
     def __init__(self) -> None:
         # Patcher Versioning
-        self.patcher_version:                 str = "3.0.0"  # OpenCore-Legacy-Patcher
+        self.patcher_version:                 str = "3.0.0+w1"  # OpenCore-W (fork di OCLP 3.0.0-rc.2)
         self.patcher_support_pkg_version:     str = "2.0.1"  # PatcherSupportPkg
         self.copyright_date:                  str = "Copyright © 2020-2026 Dortania and OpenCore Legacy Patcher contributors"
         self.patcher_name:                    str = "OpenCore Legacy Patcher"
@@ -28,25 +30,25 @@ class Constants:
 
         # OpenCore Versioning
         # https://github.com/acidanthera/OpenCorePkg
-        self.opencore_version: str = "1.0.5"
+        self.opencore_version: str = "1.0.7"
 
         # Kext Versioning
         ## Acidanthera
         ## https://github.com/acidanthera
-        self.lilu_version:               str = "1.7.1"  #      Lilu
-        self.whatevergreen_version:      str = "1.6.9"  #      WhateverGreen
+        self.lilu_version:               str = "1.7.3"  #      Lilu
+        self.whatevergreen_version:      str = "1.7.2"  #      WhateverGreen
         self.whatevergreen_navi_version: str = "1.6.9-Navi"  # WhateverGreen (Navi Patch)
-        self.airportbcrmfixup_version:   str = "2.1.9"  #      AirPortBrcmFixup
-        self.nvmefix_version:            str = "1.1.2"  #      NVMeFix
-        self.applealc_version:           str = "1.6.3"  #      AppleALC
+        self.airportbcrmfixup_version:   str = "2.2.2"  #      AirPortBrcmFixup
+        self.nvmefix_version:            str = "1.1.4"  #      NVMeFix
+        self.applealc_version:           str = "1.9.9"  #      AppleALC
         self.restrictevents_version:     str = "1.1.7"  #      RestrictEvents
-        self.featureunlock_version:      str = "1.1.7"  #      FeatureUnlock
-        self.debugenhancer_version:      str = "1.1.0"  #      DebugEnhancer
-        self.cpufriend_version:          str = "1.2.9"  #      CPUFriend
-        self.bluetool_version:           str = "2.6.9"  #      BlueToolFixup (BrcmPatchRAM)
+        self.featureunlock_version:      str = "1.1.9"  #      FeatureUnlock
+        self.debugenhancer_version:      str = "1.1.2"  #      DebugEnhancer
+        self.cpufriend_version:          str = "1.3.1"  #      CPUFriend
+        self.bluetool_version:           str = "2.7.3"  #      BlueToolFixup (BrcmPatchRAM)
         self.cslvfixup_version:          str = "2.6.1"  #      CSLVFixup
         self.autopkg_version:            str = "1.0.4"  #      AutoPkgInstaller
-        self.cryptexfixup_version:       str = "1.0.4"  #      CryptexFixup
+        self.cryptexfixup_version:       str = "1.0.6"  #      CryptexFixup
 
         ## Apple
         ## https://www.apple.com
@@ -132,6 +134,10 @@ class Constants:
 
         # Get resource path
         self.current_path:  Path = Path(__file__).parent.parent.resolve()
+
+        # OCLP NVRAM UUID - OpenCore custom GUID for OCLP variables
+        self.oclp_nvram_uuid: str = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"
+
         self.original_path: Path = Path(__file__).parent.parent.resolve()
         self.payload_path:  Path = self.current_path / Path("payloads")
 
@@ -303,19 +309,19 @@ class Constants:
 
     @property
     def auto_patch_launch_agent_path(self):
-        return self.launch_services_path / Path("com.dortania.opencore-legacy-patcher.auto-patch.plist")
+        return self.launch_services_path / Path("com.andrerizzo.opencore-w-patcher.auto-patch.plist")
 
     @property
     def rsr_monitor_launch_daemon_path(self):
-        return self.launch_services_path / Path("com.dortania.opencore-legacy-patcher.rsr-monitor.plist")
+        return self.launch_services_path / Path("com.andrerizzo.opencore-w-patcher.rsr-monitor.plist")
 
     @property
     def update_launch_daemon_path(self):
-        return self.launch_services_path / Path("com.dortania.opencore-legacy-patcher.macos-update.plist")
+        return self.launch_services_path / Path("com.andrerizzo.opencore-w-patcher.macos-update.plist")
 
     @property
     def kdk_launch_daemon_path(self):
-        return self.launch_services_path / Path("com.dortania.opencore-legacy-patcher.os-caching.plist")
+        return self.launch_services_path / Path("com.andrerizzo.opencore-w-patcher.os-caching.plist")
 
     # ACPI
     @property
@@ -769,7 +775,7 @@ class Constants:
 
     @property
     def oclp_helper_path(self):
-        return self.payload_path / Path("Tools/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher")
+        return self.payload_path / Path("Tools/OpenCore-W.app/Contents/MacOS/OpenCore-W")
 
     @property
     def rsrrepair_userspace_path(self):
@@ -842,6 +848,18 @@ class Constants:
     @property
     def installer_pkg_zip_path(self):
         return self.payload_path / Path("AutoPkg-Assets.pkg.zip")
+
+    @property
+    def autopkg_assets_cache_dir(self):
+        return Path.home() / Path("Library/Application Support/OpenCore-W")
+
+    @property
+    def autopkg_assets_cache_path(self):
+        return self.autopkg_assets_cache_dir / Path("AutoPkg-Assets.pkg")
+
+    @property
+    def autopkg_assets_helper_path(self):
+        return self.payload_path / Path("PrivilegedHelperTool/com.dortania.opencore-legacy-patcher.privileged-helper")
 
     # Apple Payloads Paths
     @property

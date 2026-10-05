@@ -40,19 +40,20 @@ class InstallAutomaticPatchingServices:
             return
 
         services = {
-            self.constants.auto_patch_launch_agent_path:        "/Library/LaunchAgents/com.dortania.opencore-legacy-patcher.auto-patch.plist",
-            self.constants.update_launch_daemon_path:           "/Library/LaunchDaemons/com.dortania.opencore-legacy-patcher.macos-update.plist",
-            **({ self.constants.rsr_monitor_launch_daemon_path: "/Library/LaunchDaemons/com.dortania.opencore-legacy-patcher.rsr-monitor.plist" } if self._create_rsr_monitor_daemon() else {}),
-            **({ self.constants.kdk_launch_daemon_path:         "/Library/LaunchDaemons/com.dortania.opencore-legacy-patcher.os-caching.plist" } if kdk_caching_needed is True else {} ),
+            self.constants.auto_patch_launch_agent_path:        "/Library/LaunchAgents/com.andrerizzo.opencore-w-patcher.auto-patch.plist",
+            self.constants.update_launch_daemon_path:           "/Library/LaunchDaemons/com.andrerizzo.opencore-w-patcher.macos-update.plist",
+            **({ self.constants.rsr_monitor_launch_daemon_path: "/Library/LaunchDaemons/com.andrerizzo.opencore-w-patcher.rsr-monitor.plist" } if self._create_rsr_monitor_daemon() else {}),
+            **({ self.constants.kdk_launch_daemon_path:         "/Library/LaunchDaemons/com.andrerizzo.opencore-w-patcher.os-caching.plist" } if kdk_caching_needed is True else {} ),
         }
 
         for service in services:
             name = Path(service).name
             logging.info(f"- Installing {name}")
             if Path(services[service]).exists():
-                if hashlib.sha256(open(service, "rb").read()).hexdigest() == hashlib.sha256(open(services[service], "rb").read()).hexdigest():
-                    logging.info(f"  - {name} checksums match, skipping")
-                    continue
+                with open(service, "rb") as f1, open(services[service], "rb") as f2:
+                    if hashlib.sha256(f1.read()).hexdigest() == hashlib.sha256(f2.read()).hexdigest():
+                        logging.info(f"  - {name} checksums match, skipping")
+                        continue
                 logging.info(f"  - Existing service found, removing")
                 subprocess_wrapper.run_as_root_and_verify(["/bin/rm", services[service]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             # Create parent directories
@@ -85,7 +86,8 @@ class InstallAutomaticPatchingServices:
                 logging.info(f"  - Failed to check if {kext.name} is a directory: {e}")
                 continue
             try:
-                kext_plist = plistlib.load(open(f"{kext}/Contents/Info.plist", "rb"))
+                with open(f"{kext}/Contents/Info.plist", "rb") as f:
+                    kext_plist = plistlib.load(f)
             except Exception as e:
                 logging.info(f"  - Failed to load plist for {kext.name}: {e}")
                 continue
@@ -100,7 +102,8 @@ class InstallAutomaticPatchingServices:
             return False
 
         # Load the RSRMonitor plist
-        rsr_monitor_plist = plistlib.load(open(self.constants.rsr_monitor_launch_daemon_path, "rb"))
+        with open(self.constants.rsr_monitor_launch_daemon_path, "rb") as f:
+            rsr_monitor_plist = plistlib.load(f)
 
         arguments = ["/bin/rm", "-Rfv"]
         arguments += [f"/Library/Extensions/{kext}" for kext in kexts]

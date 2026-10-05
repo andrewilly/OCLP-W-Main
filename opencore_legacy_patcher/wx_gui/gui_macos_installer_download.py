@@ -7,6 +7,7 @@ import locale
 import logging
 import threading
 import webbrowser
+import hashlib
 
 from pathlib import Path
 
@@ -173,9 +174,9 @@ class macOSInstallerDownloadFrame(wx.Frame):
         title_label.SetFont(gui_support.font_factory(19, wx.FONTWEIGHT_BOLD))
 
         # macOS Installers list
-        id = wx.NewIdRef()
+        list_id = wx.NewIdRef()
 
-        self.list = wx.ListCtrl(self.frame_modal, id, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_NO_HEADER | wx.BORDER_SUNKEN)
+        self.list = wx.ListCtrl(self.frame_modal, list_id, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_NO_HEADER | wx.BORDER_SUNKEN)
         self.list.SetSmallImages(bundles)
 
         self.list.InsertColumn(0, "Title",        width=190 if show_full else 150)
@@ -320,26 +321,62 @@ class macOSInstallerDownloadFrame(wx.Frame):
 
             self.frame_modal.Close()
 
+            # Directory stabile dedicata: il download NON deve dipendere da payload_path,
+            # che puo' essere rimontato in una tmp dir diversa (race con payloads.dmg) e
+            # scrivere dentro il bundle dell'app. Download ed estrazione usano lo stesso path.
+            installer_dir = Path.home() / "Library" / "Application Support" / "OpenCore-W"
+            installer_dir.mkdir(parents=True, exist_ok=True)
+            pkg_path = installer_dir / "InstallAssistant.pkg"
+            self._installer_dir = installer_dir  # usato anche dall'estrazione in _validate_installer
+
             expected_checksum, checksum_algo = self.catalog_products.checksum_for_product(selected_installer)
 
-            download_obj = network_handler.DownloadObject(
-                selected_installer["InstallAssistant"]["URL"], self.constants.payload_path / "InstallAssistant.pkg", checksum_algo=checksum_algo
-            )
+            installer_url = selected_installer["InstallAssistant"]["URL"]
+            turbo_threshold = 500 * 1024 * 1024  # 500 MB
+            head = network_handler.SESSION.head(installer_url, allow_redirects=True, timeout=10)
+            content_length = int(head.headers.get("Content-Length", "0"))
 
-            gui_download.DownloadFrame(
-                self,
-                title=self.title,
-                global_constants=self.constants,
-                download_obj=download_obj,
-                item_name=f"macOS {selected_installer['Version']} ({selected_installer['Build']})",
-                download_icon=self.constants.icons_path[self._macos_version_to_icon(selected_installer["InstallAssistant"]["XNUMajor"])]
-            )
+            # Se un installer valido e' gia' presente nella directory stabile, salta il download
+            download_obj = None
+            existing_digest = None
+            if pkg_path.exists() and content_length > 0 and pkg_path.stat().st_size == content_length:
+                digest = hashlib.sha256() if len(expected_checksum) == 64 else hashlib.sha1()
+                with open(pkg_path, "rb") as f:
+                    for chunk in iter(lambda: f.read(1024 * 1024 * 8), b""):
+                        digest.update(chunk)
+                existing_digest = digest.hexdigest()
+                if existing_digest == expected_checksum:
+                    logging.info(f"Installer gia' scaricato e valido: {pkg_path} (salto il download)")
 
-            if download_obj.download_complete is False:
+            if download_obj is None and existing_digest != expected_checksum:
+                if content_length > turbo_threshold:
+                    workers = 8
+                    logging.info(f"Using turbo download ({workers} workers, chunk 32 MB) for {utilities.human_fmt(content_length)} file")
+                    download_obj = network_handler.TurboDownloadObject(
+                        installer_url, pkg_path,
+                        checksum_algo=checksum_algo, segments=workers
+                    )
+                else:
+                    download_obj = network_handler.DownloadObject(
+                        installer_url, pkg_path, checksum_algo=checksum_algo
+                    )
+
+            if download_obj is not None:
+                gui_download.DownloadFrame(
+                    self,
+                    title=self.title,
+                    global_constants=self.constants,
+                    download_obj=download_obj,
+                    item_name=f"macOS {selected_installer['Version']} ({selected_installer['Build']})",
+                    download_icon=self.constants.icons_path[self._macos_version_to_icon(selected_installer["InstallAssistant"]["XNUMajor"])]
+                )
+
+            if download_obj is not None and download_obj.download_complete is False:
                 self.on_return_to_main_menu()
                 return
 
-            self._validate_installer(expected_checksum, download_obj.checksum)
+            calculated_checksum = download_obj.checksum if download_obj is not None else existing_digest
+            self._validate_installer(expected_checksum, calculated_checksum)
 
 
     def _validate_installer(self, expected_checksum: str, calculated_checksum: str) -> None:
@@ -381,7 +418,7 @@ class macOSInstallerDownloadFrame(wx.Frame):
         # Start thread to extract installer
         self.result = False
         def extract_installer():
-            self.result = macos_installer_handler.InstallerCreation().install_macOS_installer(self.constants.payload_path)
+            self.result = macos_installer_handler.InstallerCreation().install_macOS_installer(self._installer_dir)
 
         thread = threading.Thread(target=extract_installer)
         thread.start()

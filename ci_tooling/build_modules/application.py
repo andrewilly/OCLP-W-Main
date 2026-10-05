@@ -18,17 +18,15 @@ class GenerateApplication:
         """
         Initialize
         """
-        self._pyinstaller = [sys.executable, "-m", "PyInstaller"]
-        self._application_output = Path("./dist/OpenCore-Patcher.app")
-
         self._reset_pyinstaller_cache = reset_pyinstaller_cache
-
         self._git_branch = git_branch
         self._git_commit_url = git_commit_url
         self._git_commit_date = git_commit_date
-
         self._analytics_key = analytics_key
         self._analytics_endpoint = analytics_endpoint
+
+        self._pyinstaller = [sys.executable, "-m", "PyInstaller"]
+        self._application_output = Path("./dist/OpenCore-W.app")
 
 
     def _generate_application(self) -> None:
@@ -38,7 +36,7 @@ class GenerateApplication:
         if self._application_output.exists():
             subprocess_wrapper.run_and_verify(["/bin/rm", "-rf", self._application_output], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-        print("Generating OpenCore-Patcher.app")
+        print("Generating OpenCore-W.app")
         _args = self._pyinstaller + ["./OpenCore-Patcher-GUI.spec", "--noconfirm"]
         if self._reset_pyinstaller_cache:
             _args.append("--clean")
@@ -110,14 +108,14 @@ class GenerateApplication:
         and instead we're able to support 10.10 without issues.
 
         To verify set version:
-          otool -l ./dist/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher
+          otool -l ./dist/OpenCore-W.app/Contents/MacOS/OpenCore-W
 
               cmd LC_VERSION_MIN_MACOSX
           cmdsize 16
           version 10.13
               sdk 10.9
         """
-        _file = self._application_output / "Contents" / "MacOS" / "OpenCore-Patcher"
+        _file = self._application_output / "Contents" / "MacOS" / "OpenCore-W"
 
         _find    = b'\x00\x0D\x0A\x00' # 10.13 (0xA0D)
         _replace = b'\x00\x0A\x0A\x00' # 10.10 (0xA0A)
