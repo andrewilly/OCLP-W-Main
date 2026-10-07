@@ -1,5 +1,12 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w2
+Integra i due commit upstream successivi alla rc.2 che interessano la USB Map, probabile causa dei
+**kernel panic all'arresto/riavvio su macOS Tahoe** (`IOHIDDevice::didTerminate` con dereferenziazione
+di NULL → il Mac non si spegne e va spento a forza):
+- "Stop removing MaxKernel from the Pre-Tahoe USB map" — `efi_builder/misc.py`
+- "Add legacy properties to USB Map" — `payloads/Kexts/Plists/AppleUSBMaps/Info-Tahoe.plist`
+
 ## OpenCore-W (fork) — linea 3.0.0+w1
 Rebase sul codice upstream 3.0.0-rc.2 (Tahoe) mantenendo il lavoro custom del fork.
 Componenti: OpenCore 1.0.7 (1.0.8 escluso: panic USB all'avvio), PatcherSupportPkg 2.0.1,
