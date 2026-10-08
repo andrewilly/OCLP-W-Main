@@ -1,5 +1,15 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w3
+Integra i 5 commit upstream successivi alla rc.2 (base **3.0.0-rc.3**, 8 ottobre):
+- **"Fix the AppleUSBTopCase-related panic"** → nuova patch kernel `IOHIDFamily USB topcase panic`
+  (`Base: IOHIDDevice::didTerminate`, `MinKernel 25.0.0`, `Replace: mov eax,1; ret`) abilitata
+  automaticamente dai modelli con trackpad: **risolve il kernel panic allo spegnimento/riavvio su
+  macOS 26 senza disabilitare tastiera/trackpad** (i kext AppleUSBTopCase/AppleUSBMultitouch restano iniettati)
+- "Fix the web driver patchset" e "Fix the Skylake patches on Tahoe"
+- "Update PatcherSupportPkg" → **PSP 2.0.2** (Universal-Binaries 779.726.848 byte, sha256 `edd4fabc…` verificato)
+- "Adjust credits"
+
 ## OpenCore-W (fork) — linea 3.0.0+w2
 Integra i due commit upstream successivi alla rc.2 che interessano la USB Map, probabile causa dei
 **kernel panic all'arresto/riavvio su macOS Tahoe** (`IOHIDDevice::didTerminate` con dereferenziazione
