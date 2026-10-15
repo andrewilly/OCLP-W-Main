@@ -1,5 +1,16 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w4
+Integra i commit upstream successivi alla rc.3 (9-11 ottobre):
+- **"Fix the MacBookPro13,3 black screen on Tahoe"** → nuova logica di risoluzione dei driver Metal
+  GCN/Skylake (`patchsets/hardware/base.py::_resolve_gcn_skylake_metal_drivers`, aggiornamenti a
+  `amd_legacy_gcn.py`, `amd_polaris.py`, `intel_skylake.py`) e **PSP 2.0.3**
+- **"Update icon"** (icona dell'app aggiornata: `Assets.car`, `OC-Patcher.icns`)
+- **PatcherSupportPkg 2.0.3** (Universal-Binaries 790.749.184 byte, sha256 `cf2a80de…` verificato)
+- **Non adottato**: "Update Kexts and OpenCore" — upstream allinea i kext a versioni **più vecchie delle
+  nostre** (es. Lilu 1.7.2 vs 1.7.3, WEG 1.7.1 vs 1.7.2, ABF 2.2.1 vs 2.2.2) e resta su OpenCore **1.0.5**;
+  la nostra linea mantiene i kext dal canale CI più recenti e **OpenCore 1.0.7** (verificato, 1.0.8 escluso).
+
 ## OpenCore-W (fork) — linea 3.0.0+w3
 Integra i 5 commit upstream successivi alla rc.2 (base **3.0.0-rc.3**, 8 ottobre):
 - **"Fix the AppleUSBTopCase-related panic"** → nuova patch kernel `IOHIDFamily USB topcase panic`
