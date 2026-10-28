@@ -1,5 +1,19 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w5
+Merge di `dortania/main` (`e2107e0`, commit 26-28 ottobre) — 39 commit, 175 file.
+- **Nuovi patchset**: GMA X3100, nuovi non-Metal, ASPP/AGPM mancanti, screen saver non-Metal
+- **Refactor gestione USB map**: nuova struttura `payloads/Kexts/Plists/USBMaps/<Modello>.plist`
+  (88 mappe) + template `Plists/USB-Map.kext`, nuovo `efi_builder/usb_map.py` (`BuildUSBMap`);
+  rimossa la vecchia cartella `Plists/AppleUSBMaps`
+- **Fix e logica**: enumerazione PCI pre-El Capitan, rework `_validation_check_repatching_not_possible`,
+  fix panic dual-CPU MacPro3,1/Xserve2,1 (patch `Fix CPU startup ordering`), reintroduzione MacBook4,1,
+  `Unblock Navi`, fix `ocvalidate`, aggiornamento info CPUFriend
+- **PatcherSupportPkg 2.0.5** (Universal-Binaries 853.972.480 byte, sha256 `1c290781…` verificato)
+  e `AirPortAtheros40-Tahoe` 1.0.0 → 1.0.1
+- **Non adottato**: "Downgrade OpenCore to 1.0.6" (restiamo su **1.0.7**, pin attivo) e AppleALC
+  1.6.3-Jazzzny (restiamo su **AppleALC 1.9.9** del canale CI); kext upstream più vecchi dei nostri
+
 ## OpenCore-W (fork) — linea 3.0.0+w4
 Integra i commit upstream successivi alla rc.3 (9-11 ottobre):
 - **"Fix the MacBookPro13,3 black screen on Tahoe"** → nuova logica di risoluzione dei driver Metal
