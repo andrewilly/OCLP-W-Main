@@ -15,8 +15,8 @@ from .detections import device_probe
 class Constants:
     def __init__(self) -> None:
         # Patcher Versioning
-        self.patcher_version:                 str = "3.0.0+w5"  # OpenCore-W (fork di OCLP 3.0.0-rc.3)
-        self.patcher_support_pkg_version:     str = "2.0.5"  # PatcherSupportPkg
+        self.patcher_version:                 str = "3.0.0+w6"  # OpenCore-W (fork di OCLP 3.0.0-rc.5)
+        self.patcher_support_pkg_version:     str = "2.0.9"  # PatcherSupportPkg
         self.copyright_date:                  str = "Copyright © 2020-2026 Dortania and OpenCore Legacy Patcher contributors"
         self.patcher_name:                    str = "OpenCore Legacy Patcher"
 
@@ -147,7 +147,7 @@ class Constants:
         # Patcher Settings
         ## Internal settings
         self.allow_oc_everywhere:       bool = False  # Set whether Patcher can be run on unsupported Macs
-        self.gui_mode:                  bool = False  # Determine whether running in a GUI or TUI
+        self.gui_mode:                  bool = False  # Determine whether running in a GUI
         self.cli_mode:                  bool = True  #  Determine if running in CLI mode
         self.validate:                  bool = False  # Enable validation testing for CI
         self.recovery_status:           bool = False  # Detect if booted into RecoveryOS
@@ -765,6 +765,10 @@ class Constants:
     @property
     def macserial_path(self):
         return self.payload_path / Path("OpenCore/macserial")
+
+    @property
+    def disklabel_path(self):
+        return self.payload_path / Path("OpenCore/disklabel")
 
     @property
     def vault_path(self):

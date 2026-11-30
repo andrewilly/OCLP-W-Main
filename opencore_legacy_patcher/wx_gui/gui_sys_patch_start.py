@@ -62,13 +62,13 @@ class SysPatchStartFrame(wx.Frame):
     def _kdk_download(self, frame: wx.Frame = None) -> bool:
         frame = self if not frame else frame
 
-        logging.info("KDK missing, generating KDK download frame")
+        logging.info("Checking Kernel Debug Kit availability")
 
-        header = wx.StaticText(frame, label="Downloading Kernel Debug Kit", pos=(-1,5))
+        header = wx.StaticText(frame, label="Kernel Debug Kit", pos=(-1,5))
         header.SetFont(gui_support.font_factory(19, wx.FONTWEIGHT_BOLD))
         header.Centre(wx.HORIZONTAL)
 
-        subheader = wx.StaticText(frame, label="Fetching KDK database...", pos=(-1, header.GetPosition()[1] + header.GetSize()[1] + 5))
+        subheader = wx.StaticText(frame, label="Checking for a local copy...", pos=(-1, header.GetPosition()[1] + header.GetSize()[1] + 5))
         subheader.SetFont(gui_support.font_factory(13, wx.FONTWEIGHT_NORMAL))
         subheader.Centre(wx.HORIZONTAL)
 
@@ -100,8 +100,23 @@ class SysPatchStartFrame(wx.Frame):
 
         kdk_download_obj = self.kdk_obj.retrieve_download()
         if not kdk_download_obj:
-            # KDK is already downloaded
+            # KDK already available locally: either installed in /Library/Developer/KDKs
+            # or restored from a local .pkg backup. No network is involved, so the
+            # download UI is never shown and the frame is torn down immediately.
+            logging.info("KDK satisfied locally, no download required")
+            progress_bar_animation.stop_pulse()
+            progress_bar.SetValue(100)
+            for child in frame.GetChildren():
+                child.Destroy()
             return True
+
+        # A real download is required: only now switch the UI to download wording
+        logging.info("KDK not available locally, starting download")
+        header.SetLabel("Downloading Kernel Debug Kit")
+        header.Centre(wx.HORIZONTAL)
+        subheader.SetLabel("Fetching KDK database...")
+        subheader.Centre(wx.HORIZONTAL)
+        wx.Yield()
 
         gui_download.DownloadFrame(
             self,
@@ -325,8 +340,14 @@ class SysPatchStartFrame(wx.Frame):
             if self._metallib_download(self) is False:
                 sys.exit(1)
 
-        self._generate_modal(self.patches, "Root Patching")
-        self.return_button.Disable()
+        try:
+            self._generate_modal(self.patches, "Root Patching")
+            self.return_button.Disable()
+        except RuntimeError as e:
+            # The frame can be destroyed while a long operation runs (e.g. restoring a
+            # local KDK package takes minutes). Do not crash the patcher in that case.
+            logging.error(f"Root patching frame closed before patching could start: {e}")
+            return
 
         thread = threading.Thread(target=self._start_root_patching, args=(self.patches,))
         thread.start()
