@@ -1,5 +1,23 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w6
+Merge di `dortania/main` (`b36abba`, 14 commit, 7-29 novembre) + fix del flusso KDK.
+- **Correzioni della patch `IOHIDFamily USB topcase panic`** (2d1b3fe, b7a0e07): ora usa
+  Find/Replace espliciti (`Count=1`, `Find` 112 byte) invece della sola `Base`, quindi la
+  patch che evita il panic all'arresto su Tahoe è applicata in modo determinístico
+- **Patchset Metal 3802 ridotto** (b18b200) e aggiornamenti a Tahoe/Ivy Bridge, Haswell,
+  Broadwell, Kepler, AMD GCN; rimozione delle patch ridondanti su Tahoe (ee1c658)
+- **Rework di `unpatch_required`** (145514a) e unpatch forzato per 3802 (afe8325)
+- **Etichetta EFI OCLP nel bootpicker** (fc45c41) e nuove risorse OpenCanopy
+- Rimosso il codice TUI residuo (bbcdea9)
+- **PatcherSupportPkg 2.0.9** (Universal-Binaries 812.548.608 byte, sha256 `daf61d2…` verificato)
+- **Fix KDK (nostro)**: `_kdk_download` verifica prima la disponibilità locale del KDK
+  (cartella in `/Library/Developer/KDKs` o backup `.pkg`) e, se presente, non mostra più
+  l'interfaccia di download né contatta la rete; il testo "Downloading…" compare solo
+  quando il download è realmente necessario. `start_root_patching` non crasha più se la
+  finestra viene distrutta durante il ripristino del KDK da backup
+- **Non adottato**: downgrade a OpenCore 1.0.6 e AppleALC 1.6.3-Jazzzny (restano 1.0.7 e 1.9.9)
+
 ## OpenCore-W (fork) — linea 3.0.0+w5
 Merge di `dortania/main` (`e2107e0`, commit 26-28 ottobre) — 39 commit, 175 file.
 - **Nuovi patchset**: GMA X3100, nuovi non-Metal, ASPP/AGPM mancanti, screen saver non-Metal
