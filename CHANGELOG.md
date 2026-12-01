@@ -1,5 +1,25 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w7
+Irrobustimento delle patch kernel + KDK locale per la USB offline.
+- **Nuovo `support/kernel_patch_check.py`**: sonda le kernel collection del sistema in uso e conta le
+  occorrenze del pattern di una patch con supporto completo della maschera OpenCore (bit 0 = wildcard).
+  Espone `iohid_topcase_variant()`, che decide quale variante della patch HID usare.
+- **Variante di fallback in `config.plist`**: `IOHIDFamily USB topcase panic (symbol)` — Base
+  `__ZN11IOHIDDevice12didTerminateEP9IOServicejPb`, `Count=0`, `Find` vuoto, `Replace` = `mov eax,1; ret`:
+  la forma tollerante alle versioni usata fino alla w5.
+- **`efi_builder/misc.py`**: i tre punti che abilitavano la patch HID passano ora da
+  `_enable_iohid_topcase_patch()`, che abilita **esattamente una** variante in base al probe.
+- **Gate di build**: nuovo `ci_tooling/check_kernel_patches.py` e step **0c** in `rebuild.sh`
+  (`--skip-kernel-check` per saltarlo). Stampa occorrenze del pattern, presenza del simbolo e
+  variante che verra' usata, prima di compilare.
+- **Correzione di una diagnosi precedente**: il pattern della patch precisa **è presente** nel kernel di
+  26.7.3 (1 occorrenza, cercata con la maschera). La verifica negativa riportata prima era stata fatta
+  sulla kernel collection della **BaseSystem** dell'installer, che usa un `IOHIDFamily` diverso.
+- **Include** `2c2ae97` "KDK in USB: fallback locale per installazione offline" (committato ma non
+  ancora rilasciato): `_kdk_chainload()` cerca il KDK prima in locale (`.pkg`, DMG in
+  `~/Downloads`/`~/Desktop`/`~/Documents`, ricostruzione da KDK installato) e solo alla fine lo scarica.
+
 ## OpenCore-W (fork) — non rilasciato (2026-12-01)
 **KDK nella USB con fallback locale (installazione offline)**
 - `wx_gui/gui_macos_installer_flash.py`: `_kdk_chainload()` cerca il KDK prima in locale:

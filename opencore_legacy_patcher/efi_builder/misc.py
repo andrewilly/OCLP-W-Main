@@ -13,6 +13,7 @@ from . import support, usb_map
 from .. import constants
 
 from ..support import generate_smbios
+from ..support import kernel_patch_check
 from ..detections import device_probe
 
 from ..datasets import (
@@ -29,6 +30,48 @@ class BuildMiscellaneous:
 xw
     Invoke from build.py
     """
+
+    def _enable_iohid_topcase_patch(self) -> None:
+        """
+        Enable the IOHIDFamily topcase patch variant that can actually apply.
+
+        The byte-precise variant shipped by upstream only matches the exact kernel
+        build it was authored against; when it silently fails to match, the USB
+        topcase panic it is meant to prevent comes back. The symbol-based variant
+        stubs IOHIDDevice::didTerminate and works on any build exporting that
+        symbol. We probe the booted kernel and enable exactly one of the two.
+        """
+
+        builder = support.BuildSupport(self.model, self.constants, self.config)
+        variant = kernel_patch_check.iohid_topcase_variant(self.config)
+
+        precise = builder.get_item_by_kv(
+            self.config["Kernel"]["Patch"], "Comment", kernel_patch_check.IOHID_PRECISE_COMMENT
+        )
+        symbol = builder.get_item_by_kv(
+            self.config["Kernel"]["Patch"], "Comment", kernel_patch_check.IOHID_SYMBOL_COMMENT
+        )
+
+        if variant == "precise" and precise is not None:
+            precise["Enabled"] = True
+            if symbol is not None:
+                symbol["Enabled"] = False
+            logging.info("- Adding IOHIDFamily patch (byte-precise)")
+            return
+
+        if symbol is not None:
+            symbol["Enabled"] = True
+            if precise is not None:
+                precise["Enabled"] = False
+            logging.info(f"- Adding IOHIDFamily patch (symbol fallback, {variant})")
+            return
+
+        if precise is not None:
+            precise["Enabled"] = True
+            logging.info("- Adding IOHIDFamily patch (byte-precise, no fallback available)")
+            return
+
+        logging.warning("- IOHIDFamily patch not found in configuration")
 
     def __init__(self, model: str, global_constants: constants.Constants, config: dict) -> None:
         self.model: str = model
@@ -223,7 +266,7 @@ xw
             support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path("AppleUSBTopCase.kext/Contents/PlugIns/AppleUSBTCKeyEventDriver.kext")["Enabled"] = True
 
             if self.computer.trackpad_type:
-                support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["Kernel"]["Patch"], "Comment", "IOHIDFamily USB topcase panic")["Enabled"] = True
+                self._enable_iohid_topcase_patch()
 
             if self.computer.internal_keyboard_type == "Legacy":
                 support.BuildSupport(self.model, self.constants, self.config).enable_kext("LegacyKeyboardInjector.kext", self.constants.legacy_keyboard, self.constants.legacy_keyboard_path)
@@ -245,14 +288,14 @@ xw
                         support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path("AppleUSBTopCase.kext/Contents/PlugIns/AppleUSBTCKeyEventDriver.kext")["Enabled"] = True
                         support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleUSBMultitouch.kext", self.constants.multitouch_version, self.constants.multitouch_path)
 
-                        support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["Kernel"]["Patch"], "Comment", "IOHIDFamily USB topcase panic")["Enabled"] = True
+                        self._enable_iohid_topcase_patch()
 
             # Two-finger Top Case support for macOS High Sierra+
             if self.model in ["MacBook4,1", "MacBook5,2"]:
                 support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleUSBTrackpad.kext", self.constants.apple_trackpad, self.constants.apple_trackpad_path) # Also requires AppleUSBTopCase.kext
                 support.BuildSupport(self.model, self.constants, self.config).enable_kext("LegacyKeyboardInjector.kext", self.constants.legacy_keyboard, self.constants.legacy_keyboard_path) # Inject legacy personalities into AppleUSBTCKeyboard and AppleUSBTCKeyEventDriver
                 
-                support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["Kernel"]["Patch"], "Comment", "IOHIDFamily USB topcase panic")["Enabled"] = True
+                self._enable_iohid_topcase_patch()
 
 
     def _thunderbolt_handling(self) -> None:
