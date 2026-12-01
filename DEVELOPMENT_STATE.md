@@ -20,12 +20,12 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
 
 ## 2. Versione e commit correnti
 
-- **Branch attivo: `oclpw-3.0`** — HEAD `4c9ee33` (merge upstream 7-29 novembre → w6, più il commit del changelog).
+- **Branch attivo: `oclpw-3.0`** — HEAD `e1f7e5d` (irrobustimento patch kernel → w7).
   Il branch `main` resta sulla vecchia linea 2.5.13 (storico). Tag di sicurezza pre-merge: `pre-w6-merge` (`6bf5b0f`).
-- **Versione corrente: 3.0.0+w6** (base OCLP **3.0.0-rc.5** + cherry-pick + merge `dortania/main` `b36abba`).
-  Artefatti aggiornati il 2026-11-30: `dist/OpenCore-W.app` = 3.0.0+w6, `/Applications/OpenCore-W.app` = 3.0.0+w6,
-  `USB-OCLP-W/` = 3.0.0+w6 (app + 3 PKG). ⚠️ **Copia canonica** `/Library/Application Support/Dortania/`
-  ancora da aggiornare: richiede `sudo` → l'utente deve rieseguire `USB-OCLP-W/2-Installa-Automazioni.command`.
+- **Versione corrente: 3.0.0+w7** (base OCLP **3.0.0-rc.5** + cherry-pick + merge `dortania/main` `b36abba`).
+  Artefatti aggiornati il 2026-12-01: `dist/OpenCore-W.app` = 3.0.0+w7, `/Applications/OpenCore-W.app` = 3.0.0+w7,
+  `USB-OCLP-W/` = 3.0.0+w7 (app + 3 PKG). ⚠️ **Copia canonica** `/Library/Application Support/Dortania/`
+  è ancora **w6**: richiede `sudo` → l'utente deve rieseguire `USB-OCLP-W/2-Installa-Automazioni.command`.
   Componenti: OpenCore **1.0.7** (pin), **PSP 2.0.9**, kext dal canale CI.
 - ✅ **Panic HID all'arresto/riavvio su Tahoe: RISOLTO e poi RAFFINATO.** La patch kernel
   `IOHIDFamily USB topcase panic` è attiva dall'EFI (w3) e **in w6 è stata corretta** secondo upstream
@@ -382,6 +382,37 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
   canonica `/Library/Application Support/Dortania/OpenCore-W.app` (root:wheel) e poi rigenerare/reinstallare
   la EFI e rifare il root patch per verificare la patch IOHID corretta.
 
+### 4.21 Committato in e1f7e5d — 3.0.0+w7: patch kernel verificabili + fallback HID (2026-12-01)
+- **Problema di fondo**: una patch OpenCore con `Find`/`Mask` che non combacia **non dà errore**, viene
+  saltata in silenzio. Se capita alla patch `IOHIDFamily USB topcase panic`, la protezione dal panic del
+  topcase sparisce senza alcun segnale — e ce ne si accorge solo dal comportamento (Mac che non si spegne).
+- **Correzione importante di una diagnosi precedente**: il pattern di 112 byte della patch precisa
+  **È presente** nel kernel di 26.7.3 (25G342): 1 occorrenza, cercata rispettando la maschera. La verifica
+  negativa riportata il 1/12 era stata fatta sulla kernel collection della **BaseSystem della chiavetta**
+  (che contiene un `IOHIDFamily` diverso, senza quel codice), non su quella del sistema installato.
+  Lezione: le due kernel collection non sono intercambiabili per validare una patch.
+- **Nuovo modulo `opencore_legacy_patcher/support/kernel_patch_check.py`**:
+  - `KernelPatchProbe.pattern_count(find, mask)` — conteggio con semantica OpenCore (bit mask 0 = wildcard),
+    ancoraggio sui byte a maschera `0xFF` per evitare scansioni byte-per-byte di 60+ MB;
+  - `symbol_present(symbol)` — ricerca del nome simbolo nelle collezioni;
+  - `iohid_topcase_variant(config)` — restituisce `precise` / `symbol` / `unavailable`.
+- **`payloads/Config/config.plist`**: aggiunta la voce `IOHIDFamily USB topcase panic (symbol)`
+  (`Base` didTerminate, `Count=0`, `Find` vuoto, `Replace` `b8 01 00 00 00 c3`), la variante tollerante
+  alle versioni usata da w3 a w5, disabilitata per default.
+- **`efi_builder/misc.py`**: nuovo `_enable_iohid_topcase_patch()` che abilita **esattamente una** delle due
+  varianti e disabilita l'altra; i tre punti che prima abilitavano direttamente la patch (probe on-device,
+  fallback predefinito CPU < Skylake, MacBook4,1/MacBook5,2) ora lo chiamano.
+- **Gate di build**: `ci_tooling/check_kernel_patches.py` + step **0c** in `rebuild.sh`
+  (`--skip-kernel-check`). Stampa occorrenze del pattern, presenza del simbolo e variante che verrà usata.
+- **Verifiche**: `compileall` OK; `check_config` → "Config valida per OpenCore 1.0.7";
+  `check_kernel_patches` → 1 occorrenza, simbolo presente, variante precisa; smoke test EFI MacBookPro9,2
+  → **una sola** variante abilitata (`IOHIDFamily USB topcase panic`, Count=1, Find=112); test forzato del
+  ramo fallback → abilita `(symbol)` con `Replace b801000000c3`; `rebuild.sh` completato con step 0c e firma
+  verificata; 3 PKG rigenerati; `/Applications` e `USB-OCLP-W` aggiornate a w7.
+- **Nota su `2c2ae97`** (committato ma non ancora rilasciato prima di w7, ora incluso): fallback locale del
+  KDK nella creazione della USB (`_kdk_chainload` cerca `.pkg`, poi DMG in `~/Downloads`/`~/Desktop`/
+  `~/Documents`, poi ricostruisce da KDK installato, e solo alla fine scarica).
+
 ## 4. Modifiche implementate
 
 ### 4.1 Dal fork (commit 1–11, giugno 2026) — supporto Tahoe
@@ -544,16 +575,28 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
   cartella `.kdk` valida, poi backup `.pkg` con ripristino automatico). I difetti reali erano di UI
   (annunciava "Downloading…" anche senza download) e di robustezza (crash del frame durante il
   ripristino); entrambi corretti in w6.
+- **Kernel collection (2026-12-01)**: per validare una patch kernel byte-precise va usata la collection del
+  **sistema installato** (`/System/Library/KernelCollections/BootKernelExtensions.kc`), **non** quella
+  della BaseSystem dell'installer: contengono un `IOHIDFamily` diverso e portano a falsi negativi.
+  Strumento dedicato: `ci_tooling/check_kernel_patches.py` (step 0c di `rebuild.sh`).
+- **Installazione pulita da USB su Tahoe: non percorribile** (2026-12-01). La BaseSystem 26.7.3 non
+  contiene alcun driver Intel HD4000 (né su disco né nelle kernel collection), quindi l'installer non
+  riesce a inizializzare la grafica: barra a metà, puntatore, riavvio del boot. Non è un difetto della
+  chiavetta: OCLP può installare i kext GPU solo **dopo** l'installazione (root patch). Il chainload
+  metallib non aiuta: su Tahoe il manifest non ha build `25G*`.
+  Percorsi che funzionano: aggiornamento in place da Impostazioni di Sistema, oppure installazione su un
+  **secondo volume APFS** lanciata dal sistema in esecuzione (dove la grafica funziona).
+  Avviare `Install macOS Tahoe.app` dal Finder mentre si è in macOS funziona; avviare la chiavetta no.
 
 ## 7. Prossimi passi possibili (non decisi)
 
-**Pendenti per l'utente (w6):**
-1. Rieseguire `USB-OCLP-W/2-Installa-Automazioni.command` (richiede `sudo`) per allineare la **copia
-   canonica** `/Library/Application Support/Dortania/OpenCore-W.app`, che le automazioni eseguono.
-2. Con l'app w6: **rigenerare e reinstallare la EFI** sul disco interno (patch IOHID corretta), poi
-   **rifare il root patching** e verificare spegnimento/riavvio.
-3. Provare il root patching per confermare la nuova finestra KDK: deve mostrare "Checking for a local
-   copy…" e passare senza rete quando il KDK è presente.
+**Pendenti per l'utente (w7):**
+1. Rieseguire `USB-OCLP-W/2-Installa-Automazioni.command` (richiede `sudo`) per portare la **copia
+   canonica** (oggi **w6**) alla w7: è quella che le automazioni eseguono in background.
+2. Con l'app w7: **rigenerare e reinstallare la EFI** sul disco interno, poi **rifare il root patching**.
+3. Verificare che `rebuild.sh` mostri lo step 0c con la variante scelta prima della build.
+4. **Installazione pulita di Tahoe**: non perseguirla dalla USB (vedi §6); se serve, usare il secondo
+   volume APFS dal sistema in esecuzione.
 
 **Da monitorare:**
 - Upstream: nessuna 3.0.0 finale ancora; ultima release `3.0.0-rc.5`. Continuare con `git fetch` +
