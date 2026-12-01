@@ -3,6 +3,7 @@ gui_macos_installer_flash.py: macOS Installer Flash Frame
 """
 
 import wx
+import os
 import logging
 import plistlib
 import tempfile
@@ -51,6 +52,9 @@ class macOSInstallerFlashFrame(wx.Frame):
         self.frame_modal: wx.Dialog = None
 
         self._autopkg_pkg_path: Path = None
+
+        # Warning raccolti durante la creazione (es. KDK/Metallib non inclusi)
+        self._pkg_warnings: list = []
 
         self._generate_elements()
 
@@ -344,6 +348,16 @@ class macOSInstallerFlashFrame(wx.Frame):
 
         progress_bar.SetValue(estimated_size)
 
+        # Avviso esplicito se KDK/Metallib non sono stati inclusi (offline non completo)
+        if self._pkg_warnings:
+            wx.MessageBox(
+                "Installer created, but some components could not be included:\n\n- "
+                + "\n- ".join(self._pkg_warnings)
+                + "\n\nOffline installation may not complete. Reconnect to the internet, or place a matching KDK locally, then recreate the USB.",
+                "Offline install not complete",
+                wx.OK | wx.ICON_WARNING,
+            )
+
         if gui_support.CheckProperties(self.constants).host_can_build() is False:
             wx.MessageBox("Installer created successfully! If you want to install OpenCore to this USB, you will need to change the Target Model in settings", "Successfully created the macOS installer!", wx.OK | wx.ICON_INFORMATION)
             self.on_return_to_main_menu()
@@ -481,17 +495,171 @@ class macOSInstallerFlashFrame(wx.Frame):
         subprocess.run(generate_copy_arguments(pkg_path, f"{path}/Library/Packages/"))
 
         # Chainload KDK and Metallib
-        self._chainload_metallib(os_version["ProductBuildVersion"], os_version["ProductVersion"], Path(path + "/Library/Packages/"))
-        self._kdk_chainload(os_version["ProductBuildVersion"], os_version["ProductVersion"], Path(path + "/Library/Packages/"))
+        build = os_version["ProductBuildVersion"]
+        version = os_version["ProductVersion"]
+        packages_dir = Path(path + "/Library/Packages/")
+
+        metallib_ok = self._chainload_metallib(build, version, packages_dir)
+        kdk_ok = self._kdk_chainload(build, version, packages_dir)
+
+        # Verifica post-copia: i pacchetti devono essere realmente presenti nella USB
+        if not (packages_dir / "KDK.pkg").exists():
+            if not any("KDK" in w for w in self._pkg_warnings):
+                self._pkg_warnings.append("KDK.pkg assente nella USB: l'installazione offline potrebbe non completarsi")
+            kdk_ok = False
+        if not (packages_dir / "MetallibSupportPkg.pkg").exists():
+            if not any("Metallib" in w for w in self._pkg_warnings):
+                self._pkg_warnings.append("MetallibSupportPkg.pkg assente nella USB")
+            metallib_ok = False
+
+        if kdk_ok and metallib_ok:
+            logging.info("KDK and Metallib included in installer (offline-ready)")
+        else:
+            logging.warning(f"Installer not fully offline-ready (KDK={kdk_ok}, Metallib={metallib_ok})")
 
 
-    def _kdk_chainload(self, build: str, version: str, download_dir: str):
+    def _find_local_kdk_pkg(self, build: str, version: str):
         """
-        Download the correct KDK to be chainloaded in the macOS installer
+        Cerca un KDK.pkg gia' presente localmente (es. backup in /Library/Developer/KDKs).
+        Ritorna Path se trovato, altrimenti None.
+        """
+        search_dirs = [Path("/Library/Developer/KDKs")]
+        patterns = [f"KDK_{version}_{build}.pkg", f"*{build}*.pkg", f"*{version}*.pkg"]
+        for folder in search_dirs:
+            if not folder.exists():
+                continue
+            for pattern in patterns:
+                for candidate in folder.glob(pattern):
+                    if candidate.is_file() and candidate.suffix == ".pkg":
+                        return candidate
+        return None
+
+    def _find_local_kdk_dmg(self, build: str, version: str):
+        """
+        Cerca un DMG del Kernel Debug Kit gia' scaricato localmente.
+        Cerca in ~/Downloads, ~/Desktop, ~/Documents, nella payload directory
+        e in una eventuale cartella indicata da OCLP_KDK_DIR.
+        Ritorna Path se trovato, altrimenti None.
+        """
+        search_dirs = [
+            Path.home() / "Downloads",
+            Path.home() / "Desktop",
+            Path.home() / "Documents",
+            Path(self.constants.payload_path),
+        ]
+        env_kdk_dir = os.environ.get("OCLP_KDK_DIR", "")
+        if env_kdk_dir:
+            search_dirs.insert(0, Path(env_kdk_dir).expanduser())
+        patterns = [
+            f"Kernel_Debug_Kit_{version}_build_{build}.dmg",
+            f"*KDK*{build}*.dmg",
+            f"*{build}*.dmg",
+        ]
+        for folder in search_dirs:
+            if not folder.exists():
+                continue
+            for pattern in patterns:
+                for candidate in folder.glob(pattern):
+                    if candidate.is_file() and candidate.suffix.lower() == ".dmg":
+                        return candidate
+        return None
+
+    def _build_kdk_pkg_from_installed(self, build: str, version: str, pkg_path) -> bool:
+        """
+        Ricrea un KDK.pkg a partire da un KDK gia' installato in
+        /Library/Developer/KDKs (utile quando esiste solo la cartella .kdk).
+        Ritorna True se il pkg e' stato creato.
+        """
+        kdk_root = Path("/Library/Developer/KDKs")
+        if not kdk_root.exists():
+            return False
+
+        kdk_dir = None
+        preferred = kdk_root / f"KDK_{version}_{build}.kdk"
+        if preferred.is_dir():
+            kdk_dir = preferred
+        else:
+            for candidate in kdk_root.glob(f"*{build}.kdk"):
+                if candidate.is_dir():
+                    kdk_dir = candidate
+                    break
+
+        if kdk_dir is None:
+            return False
+
+        logging.info(f"Building KDK package from installed KDK: {kdk_dir}")
+        logging.info("This may take several minutes (compression of ~1 GB)")
+        try:
+            result = subprocess.run(
+                [
+                    "/usr/bin/pkgbuild",
+                    "--root", str(kdk_dir),
+                    "--identifier", f"com.apple.pkg.KDK.{build}",
+                    "--version", version,
+                    "--install-location", "/",
+                    str(pkg_path),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+        except Exception as e:
+            logging.info(f"pkgbuild exception: {e}")
+            return False
+
+        if result.returncode != 0:
+            logging.info("Failed to build KDK package from installed KDK")
+            subprocess_wrapper.log(result)
+            return False
+
+        return Path(pkg_path).exists()
+
+    def _write_kdk_info_plist(self, download_dir, build: str, version: str) -> None:
+        """Scrive KDKInfo.plist accanto al pacchetto KDK incluso nella USB."""
+        plist_path = Path(download_dir) / "KDKInfo.plist"
+        try:
+            if plist_path.exists():
+                plist_path.unlink()
+            plistlib.dump({"build": build, "version": version}, plist_path.open("wb"), sort_keys=False)
+        except Exception as e:
+            logging.error(f"Failed to generate KDK Info.plist: {e}")
+
+    def _extract_kdk_dmg(self, dmg_path, pkg_path) -> bool:
+        """Monta un DMG KDK ed estrae KernelDebugKit.pkg come pkg_path."""
+        with tempfile.TemporaryDirectory() as mount_point:
+            logging.info("Mounting KDK")
+            result = subprocess.run(["/usr/bin/hdiutil", "attach", str(dmg_path), "-mountpoint", mount_point, "-nobrowse"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if result.returncode != 0:
+                logging.info("Failed to mount KDK")
+                subprocess_wrapper.log(result)
+                return False
+
+            logging.info("Copying KDK")
+            subprocess.run(generate_copy_arguments(f"{mount_point}/KernelDebugKit.pkg", str(pkg_path)))
+
+            logging.info("Unmounting KDK")
+            result = subprocess.run(["/usr/bin/hdiutil", "detach", mount_point], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if result.returncode != 0:
+                logging.info("Failed to unmount KDK")
+                subprocess_wrapper.log(result)
+                return False
+
+        return Path(pkg_path).exists()
+
+    def _kdk_chainload(self, build: str, version: str, download_dir: str) -> bool:
+        """
+        Includi il KDK corretto nella macOS installer USB (chainload).
+
+        Ordine di ricerca:
+          1. KDK.pkg gia' presente in /Library/Developer/KDKs (nessuna rete)
+          2. DMG del KDK gia' scaricato (~/Downloads, ~/Desktop, payload)
+          3. Download dall'API KdkSupportPkg
 
         Parameters
             build (str): The build number of the macOS installer (e.g. 20A5343j)
             version (str): The version of the macOS installer (e.g. 11.0.1)
+
+        Returns:
+            bool: True se KDK.pkg e' stato incluso, False altrimenti
         """
 
         kdk_dmg_path = Path(download_dir) / "KDK.dmg"
@@ -502,21 +670,55 @@ class macOSInstallerFlashFrame(wx.Frame):
         if kdk_pkg_path.exists():
             kdk_pkg_path.unlink()
 
-        logging.info("Initiating KDK download")
+        logging.info("Preparing KDK for installer")
         logging.info(f"- Build: {build}")
         logging.info(f"- Version: {version}")
         logging.info(f"- Working Directory: {download_dir}")
 
+        # 1) KDK.pkg locale gia' disponibile (es. backup installato)
+        local_pkg = self._find_local_kdk_pkg(build, version)
+        if local_pkg is not None:
+            logging.info(f"Using local KDK package: {local_pkg}")
+            subprocess.run(generate_copy_arguments(str(local_pkg), str(kdk_pkg_path)))
+            if kdk_pkg_path.exists():
+                self._write_kdk_info_plist(download_dir, build, version)
+                logging.info("KDK included from local package (offline)")
+                return True
+            logging.info("Failed to copy local KDK package, falling back")
+            self._pkg_warnings.append(f"KDK locale non copiabile: {local_pkg.name}")
+
+        # 2) DMG locale gia' scaricato
+        local_dmg = self._find_local_kdk_dmg(build, version)
+        if local_dmg is not None:
+            logging.info(f"Using local KDK disk image: {local_dmg}")
+            if self._extract_kdk_dmg(local_dmg, kdk_pkg_path):
+                self._write_kdk_info_plist(download_dir, build, version)
+                logging.info("KDK included from local disk image (offline)")
+                return True
+            logging.info("Failed to extract local KDK disk image, falling back")
+            self._pkg_warnings.append(f"KDK locale non estraibile: {local_dmg.name}")
+
+        # 3) Ricostruisci il pkg da un KDK gia' installato in /Library/Developer/KDKs
+        if self._build_kdk_pkg_from_installed(build, version, kdk_pkg_path):
+            self._write_kdk_info_plist(download_dir, build, version)
+            logging.info("KDK included from installed KDK (offline)")
+            return True
+
+        # 4) Download dall'API
+        logging.info("Initiating KDK download")
         kdk_obj = kdk_handler.KernelDebugKitObject(self.constants, build, version, ignore_installed=True)
         if kdk_obj.success is False:
             logging.info("Failed to retrieve KDK")
             logging.info(kdk_obj.error_msg)
-            return
+            self._pkg_warnings.append(f"KDK {version} ({build}) non disponibile: nessun file locale e download fallito")
+            return False
 
         kdk_download_obj = kdk_obj.retrieve_download(override_path=kdk_dmg_path)
         if kdk_download_obj is None:
             logging.info("Failed to retrieve KDK")
             logging.info(kdk_obj.error_msg)
+            self._pkg_warnings.append(f"KDK {version} ({build}) non scaricabile")
+            return False
 
         # Check remaining disk space before downloading
         space = utilities.get_free_space(download_dir)
@@ -525,7 +727,8 @@ class macOSInstallerFlashFrame(wx.Frame):
             logging.info(f"Attempting to download locally first")
             if space < kdk_obj.kdk_url_expected_size:
                 logging.info("Not enough disk space to install KDK, skipping")
-                return
+                self._pkg_warnings.append("Spazio insufficiente per includere il KDK")
+                return False
             # Ideally we'd download the KDK onto the disk to display progress in the UI
             # However we'll just download to our temp directory and move it to the target disk
             kdk_dmg_path = self.constants.kdk_download_path
@@ -534,38 +737,36 @@ class macOSInstallerFlashFrame(wx.Frame):
         if kdk_download_obj.download_complete is False:
             logging.info("Failed to download KDK")
             logging.info(kdk_download_obj.error_msg)
-            return
+            self._pkg_warnings.append(f"Download KDK fallito: {kdk_download_obj.error_msg}")
+            return False
 
         if not kdk_dmg_path.exists():
             logging.info(f"KDK missing: {kdk_dmg_path}")
-            return
+            self._pkg_warnings.append("KDK scaricato ma file DMG assente")
+            return False
 
         # Now that we have a KDK, extract it to get the pkg
-        with tempfile.TemporaryDirectory() as mount_point:
-            logging.info("Mounting KDK")
-            result = subprocess.run(["/usr/bin/hdiutil", "attach", kdk_dmg_path, "-mountpoint", mount_point, "-nobrowse"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            if result.returncode != 0:
-                logging.info("Failed to mount KDK")
-                subprocess_wrapper.log(result)
-                return
+        if not self._extract_kdk_dmg(kdk_dmg_path, kdk_pkg_path):
+            self._pkg_warnings.append("Estrazione KDK dal DMG fallita")
+            return False
 
-            logging.info("Copying KDK")
-            subprocess.run(generate_copy_arguments(f"{mount_point}/KernelDebugKit.pkg", kdk_pkg_path))
-
-            logging.info("Unmounting KDK")
-            result = subprocess.run(["/usr/bin/hdiutil", "detach", mount_point], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            if result.returncode != 0:
-                logging.info("Failed to unmount KDK")
-                subprocess_wrapper.log(result)
-                return
+        self._write_kdk_info_plist(download_dir, build, version)
 
         logging.info("Removing KDK Disk Image")
-        kdk_dmg_path.unlink()
+        try:
+            kdk_dmg_path.unlink()
+        except Exception:
+            pass
+
+        return True
 
 
-    def _chainload_metallib(self, build: str, version: str, download_dir: str):
+    def _chainload_metallib(self, build: str, version: str, download_dir: str) -> bool:
         """
         Download the correct Metallib to be chainloaded in the macOS installer
+
+        Returns:
+            bool: True se MetallibSupportPkg.pkg e' stato incluso, False altrimenti
         """
 
         metallib_pkg_path = Path(download_dir) / "MetallibSupportPkg.pkg"
@@ -582,29 +783,37 @@ class macOSInstallerFlashFrame(wx.Frame):
         if metallib_obj.success is False:
             logging.info("Failed to retrieve Metallib")
             logging.info(metallib_obj.error_msg)
-            return
+            self._pkg_warnings.append(f"Metallib {version} ({build}) non disponibile")
+            return False
 
         metallib_download_obj = metallib_obj.retrieve_download(override_path=metallib_pkg_path)
         if metallib_download_obj is None:
             logging.info("Failed to retrieve Metallib")
             logging.info(metallib_obj.error_msg)
+            self._pkg_warnings.append(f"Metallib {version} ({build}) non scaricabile")
+            return False
 
         # Check remaining disk space before downloading
         space = utilities.get_free_space(download_dir)
         size = 100 * 1024 * 1024
         if space < size:
             logging.info("Not enough disk space to download and install Metallib")
-            return
+            self._pkg_warnings.append("Spazio insufficiente per includere il Metallib")
+            return False
 
         metallib_download_obj.download(spawn_thread=False)
         if metallib_download_obj.download_complete is False:
             logging.info("Failed to download Metallib")
             logging.info(metallib_download_obj.error_msg)
-            return
+            self._pkg_warnings.append(f"Download Metallib fallito: {metallib_download_obj.error_msg}")
+            return False
 
         if not metallib_pkg_path.exists():
             logging.info(f"Metallib missing: {metallib_pkg_path}")
-            return
+            self._pkg_warnings.append("Metallib scaricato ma file assente")
+            return False
+
+        return True
 
 
     def _validate_installer_pkg(self, disk: str) -> bool:

@@ -1,5 +1,14 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — non rilasciato (2026-12-01)
+**KDK nella USB con fallback locale (installazione offline)**
+- `wx_gui/gui_macos_installer_flash.py`: `_kdk_chainload()` cerca il KDK prima in locale:
+  (1) `.pkg` in `/Library/Developer/KDKs`, (2) DMG in `~/Downloads`/`~/Desktop`/`~/Documents`/
+  payload/`OCLP_KDK_DIR`, (3) ricostruzione `.pkg` da KDK installato con `pkgbuild`, (4) download.
+  Se un KDK locale è disponibile, la USB viene creata senza rete.
+- `_chainload_metallib()` e `_kdk_chainload()` ora ritornano esito; aggiunta verifica
+  post-copia (`KDK.pkg`, `MetallibSupportPkg.pkg`) e avviso GUI se l'installer non è offline-ready.
+
 ## OpenCore-W (fork) — linea 3.0.0+w6
 Merge di `dortania/main` (`b36abba`, 14 commit, 7-29 novembre) + fix del flusso KDK.
 - **Correzioni della patch `IOHIDFamily USB topcase panic`** (2d1b3fe, b7a0e07): ora usa
