@@ -1,5 +1,29 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w8
+Merge di `dortania/main` (`9970665`, 17 commit, 29 nov - 25 dic) + fix generali da BridgePatcher.
+- **Wi-Fi rootless** (`567d436`): il Wi-Fi non sostituisce più file di sistema. OpenCore carica
+  tutto (nuovo `LegacyWiFiCompat.kext`) e il root patch installa solo un demone di coesistenza
+  Wi-Fi/Bluetooth. Richiede PSP ≥ 2.0.12 e kext aggiornati: `IOSkywalkFamily 1.2.1`,
+  `IO80211FamilyLegacy 1.0.1`, `AirPortBrcmNIC-Tahoe 1.0.1`
+- **`cb6fe32` disklabel non fatale**: un fallimento dell'etichetta del bootpicker non interrompe più
+  l'installazione dell'EFI
+- **`24e4895` rimosso l'APFS workaround**: la config torna a `EnableJumpstart=true` e senza
+  `apfs_aligned.efi`
+- `4eb141c` coesistenza 3802/31001; `04df2cb` split Legacy GCN; `12b0ed4` Broadwell; `410815b`
+  validazione meno severa; `f937492` servizi online T1
+- **PatcherSupportPkg 2.0.14** (Universal-Binaries 903.526.912 byte, sha256 `27e22873…` verificato)
+- **Non adottato**: `af9e4a8` nuovo audio (revertito da `bad5dfe`), OpenCore 1.0.6 (restiamo su 1.0.7)
+- **Da BridgePatcher (port mirato, solo parte non-T2)**:
+  - retry del mount di `payloads.dmg` con attese progressive e pulizia dei mount parziali;
+    guardie `payloads_ready()` / `wait_for_payloads()`, attese nell'auto-patch
+  - i KDK per macOS 27 (Golden Gate) e successivi vengono rifiutati con messaggio esplicito
+  - `_parse_post_date()` tollera date AppleDB mancanti o non valide
+  - lista “Create macOS Installer” con il più recente in cima e preselezionato
+  - nessun dialogo dal thread worker nella creazione USB, sleep ripristinato anche in errore
+  - _non portato_: il fix TCC “Operation not permitted”, legato alla loro migrazione dell'helper
+    a XPC LaunchDaemon (non presente nel nostro fork)
+
 ## OpenCore-W (fork) — linea 3.0.0+w7
 Irrobustimento delle patch kernel + KDK locale per la USB offline.
 - **Nuovo `support/kernel_patch_check.py`**: sonda le kernel collection del sistema in uso e conta le

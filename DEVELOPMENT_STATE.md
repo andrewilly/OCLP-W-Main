@@ -20,13 +20,16 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
 
 ## 2. Versione e commit correnti
 
-- **Branch attivo: `oclpw-3.0`** — HEAD `e1f7e5d` (irrobustimento patch kernel → w7).
-  Il branch `main` resta sulla vecchia linea 2.5.13 (storico). Tag di sicurezza pre-merge: `pre-w6-merge` (`6bf5b0f`).
-- **Versione corrente: 3.0.0+w7** (base OCLP **3.0.0-rc.5** + cherry-pick + merge `dortania/main` `b36abba`).
-  Artefatti aggiornati il 2026-12-01: `dist/OpenCore-W.app` = 3.0.0+w7, `/Applications/OpenCore-W.app` = 3.0.0+w7,
-  `USB-OCLP-W/` = 3.0.0+w7 (app + 3 PKG). ⚠️ **Copia canonica** `/Library/Application Support/Dortania/`
-  è ancora **w6**: richiede `sudo` → l'utente deve rieseguire `USB-OCLP-W/2-Installa-Automazioni.command`.
-  Componenti: OpenCore **1.0.7** (pin), **PSP 2.0.9**, kext dal canale CI.
+- **Branch attivo: `oclpw-3.0`** — HEAD `cd114e3` (merge upstream 29 nov-25 dic + fix BridgePatcher → w8).
+  Il branch `main` resta sulla vecchia linea 2.5.13 (storico). Tag di sicurezza: `pre-w8-merge` (`bede1c0`).
+- **Versione corrente: 3.0.0+w8** (base OCLP **3.0.0-rc.6** + merge `dortania/main` `9970665`).
+  Artefatti aggiornati il 2026-12-26: `dist/OpenCore-W.app` = 3.0.0+w8, `/Applications/OpenCore-W.app` = 3.0.0+w8,
+  `USB-OCLP-W/` = 3.0.0+w8 (app + 3 PKG, ~1 GB ciascuno per il nuovo PSP).
+  ⚠️ **Copia canonica** `/Library/Application Support/Dortania/` è ancora **w6/w7**: richiede `sudo` →
+  l'utente deve rieseguire `USB-OCLP-W/2-Installa-Automazioni.command`.
+  Componenti: OpenCore **1.0.7** (pin), **PSP 2.0.14**, kext Wi-Fi aggiornati
+  (`LegacyWiFiCompat 1.0.0`, `IOSkywalkFamily 1.2.1`, `IO80211FamilyLegacy 1.0.1`,
+  `AirPortBrcmNIC-Tahoe 1.0.1`).
 - ✅ **Panic HID all'arresto/riavvio su Tahoe: RISOLTO e poi RAFFINATO.** La patch kernel
   `IOHIDFamily USB topcase panic` è attiva dall'EFI (w3) e **in w6 è stata corretta** secondo upstream
   (`2d1b3fe`, `b7a0e07`): ora usa `Find`/`Replace` espliciti con `Count=1` e `Find` di 112 byte invece
@@ -412,6 +415,40 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
 - **Nota su `2c2ae97`** (committato ma non ancora rilasciato prima di w7, ora incluso): fallback locale del
   KDK nella creazione della USB (`_kdk_chainload` cerca `.pkg`, poi DMG in `~/Downloads`/`~/Desktop`/
   `~/Documents`, poi ricostruisce da KDK installato, e solo alla fine scarica).
+
+### 4.22 Committato in 85d6372 + cd114e3 — 3.0.0+w8: upstream 29 nov-25 dic + fix BridgePatcher (2026-12-26)
+- **Merge upstream** (`9970665`, 17 commit). Conflitti risolti: `constants.py` (nostri pin + PSP 2.0.14,
+  kext Wi-Fi aggiornati, versione w8) e `efi_builder/firmware.py` (preso upstream: **rimosso l'APFS
+  workaround**, `EnableJumpstart=true` e nessun `apfs_aligned.efi`).
+- **Upstream integrato**: `567d436` Wi-Fi rootless + demone di coesistenza (`LegacyWiFiCompat.kext`),
+  `cb6fe32` disklabel non fatale, `4eb141c` coesistenza 3802/31001, `04df2cb` split Legacy GCN,
+  `12b0ed4` Broadwell, `bd26e6b` Haswell, `410815b` validazione meno severa, `24e4895` rimozione APFS
+  workaround, `f937492` servizi online T1. **Non adottati**: `af9e4a8` nuovo audio (revertito da
+  `bad5dfe`), OpenCore 1.0.6.
+- **PSP 2.0.14**: Universal-Binaries 903.526.912 byte, sha256
+  `27e22873e97628a61b0eccf90bc60b7678df5dccfb46e0e101a90e04e17adbdd` (MATCH con `sha256sum.txt`).
+- **Port mirato da BridgePatcher** (solo la parte non T2):
+  - `support/reroute_payloads.py`: retry del mount con attese 2,4,6,8,10 s; pulizia di mount parziali,
+    overlay e temp dir in caso di fallimento; `payloads_in_app_bundle()`, `payloads_ready()`,
+    `wait_for_payloads()`; `_unmount_active_dmgs()` protetto da output hdiutil non valido
+  - `sys_patch/auto_patcher/start.py`: attende i payload (max 30 s) e in caso negativo interrompe
+  - `support/kdk_handler.py`: `_kdk_supported_version()` rifiuta i KDK per macOS 27+ (usa la major
+    della versione, perché `os_to_kernel()` mappa ancora macOS 26 su kernel 35)
+  - `sucatalog/products_appledb.py`: `_parse_post_date()` tollera data mancante o corrotta
+  - `wx_gui/gui_macos_installer_download.py`: lista invertita (più recente in cima), preselezione,
+    `PostDate` None → "Unknown", `setlocale` protetto
+  - `wx_gui/gui_macos_installer_flash.py`: niente dialoghi dal thread worker, sleep ripristinato in
+    `finally`, messaggio d'errore mostrato dal chiamante
+  - **non portato**: fix TCC "Operation not permitted", legato alla loro migrazione dell'helper a XPC
+    LaunchDaemon (assente nel nostro fork)
+- **Verifiche**: `compileall`; `check_config`; `check_kernel_patches`; test delle guardie payload
+  (sorgente + caso simulato nel bundle), guardia KDK (26.7.3 passa, 27.0/27.5 rifiutati),
+  `_parse_post_date`; smoke EFI MacBookPro9,2 → 26 kext con `LegacyWiFiCompat`, nessun `apfs_aligned`,
+  `EnableJumpstart=true`, patch IOHID precisa; build completa (hdiutil 14 s, PyInstaller 73 s, icone,
+  firma OK); 3 PKG rigenerati; `/Applications` e `USB-OCLP-W` a w8; test sul binario: monta payload,
+  patch precisa, EFI costruita, nessun errore nel log.
+- **Nota operativa**: `rebuild.sh` completo supera il limite di 120 s del foreground → eseguire i passi
+  separatamente (hdiutil, PyInstaller, icone+firma) oppure in background senza aspettarlo nella stessa shell.
 
 ## 4. Modifiche implementate
 
