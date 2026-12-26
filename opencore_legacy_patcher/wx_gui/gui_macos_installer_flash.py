@@ -46,6 +46,7 @@ class macOSInstallerFlashFrame(wx.Frame):
         self.available_installers_local: dict = {}
         self.available_disks: dict = {}
         self.prepare_result: bool = False
+        self.flash_error_message: str = ""
 
         self.progress_bar_animation: gui_support.GaugePulseCallback = None
 
@@ -328,6 +329,9 @@ class macOSInstallerFlashFrame(wx.Frame):
 
         if self.result is False:
             logging.error("Failed to flash installer, cannot continue.")
+            if self.flash_error_message:
+                # Mostrato qui: siamo sul thread principale della GUI
+                wx.MessageBox(self.flash_error_message, "Error", wx.OK | wx.ICON_ERROR)
             self.on_return_to_main_menu()
             return
 
@@ -394,6 +398,15 @@ class macOSInstallerFlashFrame(wx.Frame):
 
     def _flash_installer(self, disk) -> bool:
         utilities.disable_sleep_while_running()
+        try:
+            return self._flash_installer_body(disk)
+        finally:
+            # Va ripristinato anche in caso di errore: prima si usciva da qui
+            # lasciando lo sleep disattivato fino alla chiusura dell'app.
+            utilities.enable_sleep_after_running()
+
+
+    def _flash_installer_body(self, disk) -> bool:
         logging.info("Creating macOS installer")
 
         thread = threading.Thread(target=self._auto_package_handler)
@@ -410,8 +423,9 @@ class macOSInstallerFlashFrame(wx.Frame):
 
         if "Install media now available at" not in output:
             logging.info("Failed to create macOS installer")
-            popup = wx.MessageDialog(self, f"Failed to create macOS installer\n\nOutput: {output}\n\nError: {error}", "Error", wx.OK | wx.ICON_ERROR)
-            popup.ShowModal()
+            # Nessun dialogo da qui: siamo in un thread worker. Il messaggio viene
+            # mostrato dal chiamante sul thread principale.
+            self.flash_error_message = f"Failed to create macOS installer\n\nOutput: {output}\n\nError: {error}"
             return False
 
         logging.info("Successfully created macOS installer")
@@ -423,7 +437,6 @@ class macOSInstallerFlashFrame(wx.Frame):
         logging.info("Installing Root Patcher to drive")
         self._install_installer_pkg(disk)
 
-        utilities.enable_sleep_after_running()
         return True
 
 

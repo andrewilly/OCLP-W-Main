@@ -53,6 +53,25 @@ class KernelDebugKitObject:
 
     """
 
+    @staticmethod
+    def _kdk_supported_version(version: str) -> bool:
+        """
+        Whether KDKs for this macOS version can exist at all.
+
+        macOS 27 (Golden Gate) and newer dropped Intel Macs, so their KDKs must
+        never be offered: downloading one would only fail after a long wait.
+
+        Note: the check uses the marketing major version, not os_to_kernel(),
+        which still maps macOS 26 to kernel 35 instead of 25.
+        """
+
+        try:
+            major = int(str(version).split(".")[0])
+        except (ValueError, IndexError, AttributeError):
+            return True  # versione non interpretabile: non bloccare
+
+        return major < 27
+
     def __init__(self, global_constants: constants.Constants,
                  host_build: str, host_version: str,
                  ignore_installed: bool = False, passive: bool = False,
@@ -148,6 +167,14 @@ class KernelDebugKitObject:
 
         if os_data.os_conversion.os_to_kernel(str(parsed_version.major)) < os_data.os_data.ventura:
             self.error_msg = "KDKs are not required for macOS Monterey or older"
+            logging.warning(f"{self.error_msg}")
+            return
+
+        if self._kdk_supported_version(host_version) is False:
+            self.error_msg = (
+                f"KDKs for macOS {host_version} are not supported, "
+                "macOS 27 Golden Gate and newer require Apple Silicon"
+            )
             logging.warning(f"{self.error_msg}")
             return
 

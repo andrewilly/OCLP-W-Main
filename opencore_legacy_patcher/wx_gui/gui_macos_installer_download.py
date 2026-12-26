@@ -186,11 +186,17 @@ class macOSInstallerDownloadFrame(wx.Frame):
         self.list.InsertColumn(4, "Release Date", width=100)
 
         installers = self.available_installers_latest if show_full is False else self.available_installers
+        # Il catalogo e' ordinato dal piu' vecchio al piu' recente: si mostra il piu'
+        # recente in cima, cosi' non si scarica per sbaglio una versione vecchia.
+        installers = list(reversed(installers or []))
         if show_full is False:
             self.frame_modal.SetSize((480, 370))
 
         if installers:
-            locale.setlocale(locale.LC_TIME, '')
+            try:
+                locale.setlocale(locale.LC_TIME, '')
+            except locale.Error:
+                pass
             logging.info(f"Available installers from AppleDB ({'All entries' if show_full else 'Latest only'}):")
             for item in installers:
                 logging.info(f"- {item['Title']} ({item['Version']} - {item['Build']}):\n  - Size: {utilities.human_fmt(item['InstallAssistant']['Size'])}\n  - Link: {item['InstallAssistant']['URL']}\n")
@@ -199,13 +205,13 @@ class macOSInstallerDownloadFrame(wx.Frame):
                 self.list.SetItem(index, 1, item['Version'])
                 self.list.SetItem(index, 2, item['Build'])
                 self.list.SetItem(index, 3, utilities.human_fmt(item['InstallAssistant']['Size']))
-                self.list.SetItem(index, 4, item['PostDate'].strftime("%x"))
+                self.list.SetItem(index, 4, item['PostDate'].strftime("%x") if item.get('PostDate') else "Unknown")
         else:
             logging.error("No installers found from AppleDB")
             wx.MessageDialog(self.frame_modal, "Failed to fetch installers from AppleDB", "Error", wx.OK | wx.ICON_ERROR).ShowModal()
 
-        if show_full is False:
-            self.list.Select(-1)
+        if show_full is False and installers:
+            self.list.Select(0)
 
         self.list.Bind(wx.EVT_LIST_ITEM_DESELECTED, self.on_select_list)
         self.list.Bind(wx.EVT_LIST_ITEM_SELECTED, self.on_select_list)

@@ -25,6 +25,24 @@ class AppleDBProducts:
     Fetch InstallAssistants from AppleDB
     """
 
+    @staticmethod
+    def _parse_post_date(released) -> datetime.datetime | None:
+        """
+        Converte la data di rilascio di AppleDB, oppure None se manca o non e' valida.
+
+        AppleDB non garantisce sempre il campo 'released': senza questo controllo
+        una singola voce incompleta faceva fallire l'intera lista installer.
+        """
+
+        if not released or not isinstance(released, str):
+            return None
+        try:
+            return datetime.datetime.fromisoformat(released).replace(
+                tzinfo=zoneinfo.ZoneInfo("America/Los_Angeles"),
+            )
+        except (ValueError, TypeError):
+            return None
+
     def __init__(
         self,
         global_constants: constants.Constants,
@@ -94,12 +112,9 @@ class AppleDBProducts:
 
             details = {
                 # Dates in AppleDB are in Cupertino time. There are no times, so pin to 10 AM
-                "PostDate": datetime.datetime.fromisoformat(firmware["released"]).replace(
-                    # hour=10,
-                    # minute=0,
-                    # second=0,
-                    tzinfo=zoneinfo.ZoneInfo("America/Los_Angeles"),
-                ),
+                # AppleDB puo' non avere una data utilizzabile: in quel caso si lascia None
+                # invece di far fallire tutta la lista.
+                "PostDate": self._parse_post_date(firmware.get("released")),
                 "Title": f"{self._build_installer_name(xnu_major, beta)}",
                 "Build": firmware["build"],
                 "RawVersion": firmware["raw_version"],

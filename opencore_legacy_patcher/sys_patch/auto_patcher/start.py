@@ -26,6 +26,7 @@ from ...support import (
     updates,
     global_settings,
     network_handler,
+    reroute_payloads,
 )
 from ..patchsets import (
     HardwarePatchsetDetection,
@@ -60,6 +61,12 @@ class StartAutomaticPatching:
         """
 
         logging.info("- Starting Automatic Patching")
+
+        # Senza payload montati si lavorerebbe dentro il bundle firmato dell'app:
+        # le scritture romperebbero la firma e causerebbero richieste di password.
+        if reroute_payloads.wait_for_payloads(self.constants) is False:
+            logging.error("- Payloads not available, aborting automatic patching")
+            return
 
         update_dict = updates.CheckBinaryUpdates(self.constants).check_binary_updates()
         if update_dict:
