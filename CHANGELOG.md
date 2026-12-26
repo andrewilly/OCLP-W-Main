@@ -1,5 +1,19 @@
 # OpenCore Legacy Patcher changelog
 
+## OpenCore-W (fork) — linea 3.0.0+w9
+Fix: "Build and Install OpenCore" non faceva nulla.
+- **Causa**: `_unmount_active_dmgs(unmount_all_active=False)` staccava solo le immagini il cui shadow
+  conteneva la directory temporanea **corrente** — che a inizio avvio è nuova e quindi non corrisponde a
+  nulla. Le immagini `payloads.dmg` lasciate agganciate da sessioni precedenti non venivano mai
+  rimosse, e un nuovo `hdiutil attach` su un'immagine già agganciata **si blocca**. Il thread di mount
+  non terminava, `PayloadMount.is_unpack_finished()` restava in attesa e la finestra di build non
+  partiva.
+- **Fix** in `support/reroute_payloads.py`:
+  - nuovo `_detach_stale_payload_images()`: stacca a forza ogni `payloads.dmg` ancora agganciato
+    prima di montare (e prima di ogni tentativo)
+  - timeout di 90 s sull'attach: un `hdiutil` appeso non blocca più l'app all'infinito
+  - il mount è considerato valido solo se dopo l'attach la cartella `Kexts` è davvero presente
+
 ## OpenCore-W (fork) — linea 3.0.0+w8
 Merge di `dortania/main` (`9970665`, 17 commit, 29 nov - 25 dic) + fix generali da BridgePatcher.
 - **Wi-Fi rootless** (`567d436`): il Wi-Fi non sostituisce più file di sistema. OpenCore carica

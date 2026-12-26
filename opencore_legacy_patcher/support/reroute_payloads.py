@@ -23,6 +23,11 @@ from .. import constants
 # e hdiutil fallisce in modo transitorio.
 PAYLOADS_MOUNT_RETRY_DELAYS = (2, 4, 6, 8, 10)
 
+# Oltre questo tempo l'attach viene considerato appeso e interrotto: senza timeout
+# un hdiutil bloccato lascia il thread di scompattamento vivo per sempre e la GUI
+# resta in attesa ("Build and Install OpenCore" non fa nulla).
+PAYLOADS_MOUNT_TIMEOUT = 90
+
 
 def payloads_in_app_bundle(global_constants: constants.Constants) -> bool:
     """
@@ -102,27 +107,44 @@ class RoutePayloadDiskImage:
             logging.info(f"New payloads location: {self.temp_dir.name}")
             logging.info("Creating payloads directory")
             Path(self.temp_dir.name / Path("payloads")).mkdir(parents=True, exist_ok=True)
-            self._unmount_active_dmgs(unmount_all_active=False)
+
+            # I residui di sessioni precedenti vanno staccati PRIMA di montare: la
+            # pulizia per shadow non li vede (lo shadow della nostra temp dir e' nuovo)
+            # e un attach su un'immagine gia' agganciata puo' restare appeso.
+            self._detach_stale_payload_images()
 
             output = None
             for attempt, delay in enumerate((0,) + PAYLOADS_MOUNT_RETRY_DELAYS, start=1):
                 if delay:
                     logging.info(f"Retrying payloads.dmg mount in {delay}s (attempt {attempt})")
                     time.sleep(delay)
-                output = subprocess.run(
-                    [
-                        "/usr/bin/hdiutil", "attach", "-noverify", f"{self.constants.payload_path_dmg}",
-                        "-mountpoint", Path(self.temp_dir.name / Path("payloads")),
-                        "-nobrowse",
-                        "-shadow", Path(self.temp_dir.name / Path("payloads_overlay")),
-                        "-passphrase", "password"
-                    ],
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT
-                )
+                    self._detach_stale_payload_images()
+                try:
+                    output = subprocess.run(
+                        [
+                            "/usr/bin/hdiutil", "attach", "-noverify", f"{self.constants.payload_path_dmg}",
+                            "-mountpoint", Path(self.temp_dir.name / Path("payloads")),
+                            "-nobrowse",
+                            "-shadow", Path(self.temp_dir.name / Path("payloads_overlay")),
+                            "-passphrase", "password"
+                        ],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        timeout=PAYLOADS_MOUNT_TIMEOUT
+                    )
+                except subprocess.TimeoutExpired:
+                    logging.warning(f"payloads.dmg mount timed out after {PAYLOADS_MOUNT_TIMEOUT}s")
+                    self._detach_stale_payload_images()
+                    continue
                 if output.returncode == 0:
                     break
 
-            if output is not None and output.returncode == 0:
+            mounted = (
+                output is not None
+                and output.returncode == 0
+                and Path(self.temp_dir.name / Path("payloads") / Path("Kexts")).exists()
+            )
+
+            if mounted:
                 logging.info("Mounted payloads.dmg")
                 self.constants.current_path = Path(self.temp_dir.name)
                 self.constants.payload_path = Path(self.temp_dir.name) / Path("payloads")
@@ -134,6 +156,43 @@ class RoutePayloadDiskImage:
                 if output is not None:
                     subprocess_wrapper.log(output)
                 self._cleanup_failed_mount()
+
+
+    def _detach_stale_payload_images(self) -> int:
+        """
+        Stacca a forza ogni payloads.dmg ancora agganciato, indipendentemente dallo
+        shadow: a inizio avvio nessuna di quelle immagini puo' essere la nostra.
+
+        Restituisce il numero di immagini staccate.
+        """
+
+        detached = 0
+        try:
+            info = subprocess.run(
+                ["/usr/bin/hdiutil", "info", "-plist"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15
+            )
+            if info.returncode != 0 or not info.stdout:
+                return 0
+            data = plistlib.loads(info.stdout)
+        except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException):
+            return 0
+
+        for image in data.get("images", []):
+            if not image.get("image-path", "").endswith("payloads.dmg"):
+                continue
+            entities = image.get("system-entities") or []
+            if not entities or "dev-entry" not in entities[0]:
+                continue
+            dev_entry = entities[0]["dev-entry"]
+            logging.info(f"Detaching stale payloads.dmg at {dev_entry}")
+            subprocess.run(
+                ["/usr/bin/hdiutil", "detach", dev_entry, "-force"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30
+            )
+            detached += 1
+
+        return detached
 
 
     def _cleanup_failed_mount(self) -> None:

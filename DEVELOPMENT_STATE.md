@@ -20,12 +20,13 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
 
 ## 2. Versione e commit correnti
 
-- **Branch attivo: `oclpw-3.0`** — HEAD `cd114e3` (merge upstream 29 nov-25 dic + fix BridgePatcher → w8).
+- **Branch attivo: `oclpw-3.0`** — HEAD dopo il commit di w9 (fix mount payload).
   Il branch `main` resta sulla vecchia linea 2.5.13 (storico). Tag di sicurezza: `pre-w8-merge` (`bede1c0`).
-- **Versione corrente: 3.0.0+w8** (base OCLP **3.0.0-rc.6** + merge `dortania/main` `9970665`).
-  Artefatti aggiornati il 2026-12-26: `dist/OpenCore-W.app` = 3.0.0+w8, `/Applications/OpenCore-W.app` = 3.0.0+w8,
-  `USB-OCLP-W/` = 3.0.0+w8 (app + 3 PKG, ~1 GB ciascuno per il nuovo PSP).
-  ⚠️ **Copia canonica** `/Library/Application Support/Dortania/` è ancora **w6/w7**: richiede `sudo` →
+- **Versione corrente: 3.0.0+w9** (base OCLP **3.0.0-rc.6**; w8 = merge `9970665` + fix BridgePatcher,
+  w9 = fix del mount payload).
+  Artefatti aggiornati il 2026-12-26: `dist/OpenCore-W.app` = 3.0.0+w9, `/Applications/OpenCore-W.app` = 3.0.0+w9,
+  `USB-OCLP-W/` = 3.0.0+w9 (app + 3 PKG).
+  ⚠️ **Copia canonica** `/Library/Application Support/Dortania/` è ancora indietro: richiede `sudo` →
   l'utente deve rieseguire `USB-OCLP-W/2-Installa-Automazioni.command`.
   Componenti: OpenCore **1.0.7** (pin), **PSP 2.0.14**, kext Wi-Fi aggiornati
   (`LegacyWiFiCompat 1.0.0`, `IOSkywalkFamily 1.2.1`, `IO80211FamilyLegacy 1.0.1`,
@@ -449,6 +450,28 @@ Ultimo aggiornamento: 2026-10-15 (3.0.0+w4: fix grafico MacBookPro13,3 + PSP 2.0
   patch precisa, EFI costruita, nessun errore nel log.
 - **Nota operativa**: `rebuild.sh` completo supera il limite di 120 s del foreground → eseguire i passi
   separatamente (hdiutil, PyInstaller, icone+firma) oppure in background senza aspettarlo nella stessa shell.
+
+### 4.23 — 3.0.0+w9: "Build and Install OpenCore" non faceva nulla (2026-12-26)
+- **Sintomo**: dalla GUI, cliccando Build and Install OpenCore la finestra si apriva ma la build non
+  partiva; nel log l'ultima riga era "Initializing Build Frame", nessuna riga "Mounted payloads.dmg".
+- **Causa**: `_unmount_active_dmgs(unmount_all_active=False)` stacca solo le immagini il cui
+  `shadow-path` contiene la directory temporanea **corrente**, che a inizio avvio è nuova e non
+  corrisponde a nulla: le immagini `payloads.dmg` rimaste agganciate da sessioni precedenti non
+  venivano mai rimosse. Un `hdiutil attach` su un'immagine già agganciata **resta appeso** (verificato:
+  processo fermo 35 s, figlio `diskimages-helper` in attesa). Il thread di scompattamento non
+  terminava mai, `PayloadMount.is_unpack_finished()` restava in attesa e la build non partiva.
+- **Fix** (`support/reroute_payloads.py`):
+  - `_detach_stale_payload_images()`: stacca a forza ogni `payloads.dmg` agganciato, prima del mount
+    e prima di ogni tentativo di retry
+  - `PAYLOADS_MOUNT_TIMEOUT = 90`: l'attach ha un timeout, un hdiutil appeso non congela più l'app
+  - il mount è valido solo se dopo l'attach esiste `payloads/Kexts` (prima si fidava del solo
+    returncode)
+- **Verifiche**: riprodotto il blocco (hdiutil appeso), ripulito a mano e confermato il mount;
+  creato un aggancio sporco e lanciata l'app → log `Detaching stale payloads.dmg at /dev/disk4`
+  seguito da `Mounted payloads.dmg`; `compileall`, `check_config`, `check_kernel_patches`; rebuild
+  PyInstaller + icone + firma; 3 PKG rigenerati; `/Applications` e `USB-OCLP-W` a w9.
+- **Nota**: le sessioni chiuse con `pkill`/chiusura forzata non eseguono `atexit`, quindi lasciano
+  l'immagine agganciata — da ora è la sessione successiva a ripulirla all'avvio.
 
 ## 4. Modifiche implementate
 
