@@ -40,3 +40,12 @@ __pycache__/
 /payloads/OpenCore-Patcher.app
 /.x86_64_venv
 *afdesign~lock~
+
+# --- File locali del fork, esclusi dalla pubblicazione ---
+/USB-OCLP-W/
+/.codewhale/
+/AGENTS.md
+/DEVELOPMENT_STATE.md
+/check-3802-release.sh
+/ci_tooling/privileged_helper_tool/install
+/*.log

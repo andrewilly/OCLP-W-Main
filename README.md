@@ -1,145 +1,115 @@
-<div align="center">
-             <img src="docs/images/OC-Patcher.png" alt="OpenCore Patcher Logo" width="256" />
-             <h1>OpenCore Legacy Patcher</h1>
-</div>
+# OpenCore-W
 
-A Python-based project revolving around [Acidanthera's OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) and [Lilu](https://github.com/acidanthera/Lilu) for both running and unlocking features in macOS on supported and unsupported Macs.
+**Unofficial fork of [OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher)**
 
-Our project's main goal is to breathe new life into Macs no longer supported by Apple, allowing for the installation and usage of macOS Big Sur and newer on machines as old as 2007.
+> [!CAUTION]
+> OpenCore-W is an independent community fork. It is **not affiliated with, maintained by or endorsed by
+> Dortania**. It is provided "as is", without warranty of any kind — use it at your own risk.
+> For the official project, support and documentation, see
+> [Dortania's OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher) and the
+> [official documentation](https://dortania.github.io/OpenCore-Legacy-Patcher/).
 
-----------
+## What this is
 
-![GitHub all releases](https://img.shields.io/github/downloads/dortania/OpenCore-Legacy-Patcher/total?color=white&style=plastic) ![GitHub top language](https://img.shields.io/github/languages/top/dortania/OpenCore-Legacy-Patcher?color=4B8BBE&style=plastic) ![Discord](https://img.shields.io/discord/417165963327176704?color=7289da&label=discord&style=plastic)
+OpenCore-W starts from Dortania's OpenCore Legacy Patcher 3.0.0 line and follows its `main` branch,
+keeping the upstream patch sets, payloads and documentation while adding a set of fixes and tooling
+improvements developed locally.
 
-----------
+Current line: **3.0.0+w9** — based on OpenCore Legacy Patcher `3.0.0-rc.6`, with merges of `dortania/main`
+up to commit `9970665` (December 25, 2026). See [CHANGELOG.md](CHANGELOG.md) for the per-release details.
 
-Noteworthy features of OpenCore Legacy Patcher:
+## What this fork adds
 
-* Support for macOS Big Sur, Monterey, Ventura, Sonoma, and Sequoia
-* Native Over the Air (OTA) System Updates
-* Supports Penryn and newer Macs
-* Full support for WPA Wi-Fi and Personal Hotspot on BCM943224 and newer wireless chipsets
-* System Integrity Protection, FileVault 2, .im4m Secure Boot and Vaulting
-* Recovery OS, Safe Mode and Single-user Mode booting on non-native OSes
-* Unlocks features such as Sidecar and AirPlay to Mac even on native Macs
-* Enables enhanced SATA and NVMe power management on non-Apple storage devices
-* Zero firmware patching required (ie. APFS ROM patching)
-* Graphics acceleration for both Metal and non-Metal GPUs
+### Installer creation and downloads
+- **Chunked macOS installer downloader** with per-chunk retry and resume.
+- **KDK chainloading into the USB installer** looks for a local copy first (installed `.kdk`, local `.pkg`
+  backups, local disk images) before falling back to the network, so an installer can be prepared offline.
+- **The patcher checks for a locally available KDK before showing any download UI** (installed in
+  `/Library/Developer/KDKs`, or restorable from a `.pkg` backup); the "Downloading…" frame appears only
+  when a download is really needed.
+- **KDKs for macOS 27 "Golden Gate" and newer are refused** with a clear message instead of attempting a
+  pointless download (those releases require Apple Silicon).
+- **Installer list shows the newest macOS release at the top** (the AppleDB catalogue is sorted oldest to
+  newest) and tolerates entries without a release date.
 
-----------
+### Kernel patches
+- **`opencore_legacy_patcher/support/kernel_patch_check.py`** probes the booted system's kernel
+  collections and verifies whether a byte-precise kernel patch (honouring OpenCore's `Find`/`Mask`
+  semantics) can actually apply.
+- If the byte-precise IOHIDFamily patch does not match the running kernel, the patcher automatically
+  enables a **symbol-based variant** instead of silently shipping a no-op.
 
-Note: Only clean-installs and upgrades are supported. macOS Big Sur installs already patched with other patchers, such as [Patched Sur](https://github.com/BenSova/Patched-Sur) or [bigmac](https://github.com/StarPlayrX/bigmac), cannot be used due to broken file integrity with APFS snapshots and SIP.
+### Build and validation guards
+- **`ci_tooling/check_components.py`** — compares OpenCore / PatcherSupportPkg / kext versions with upstream.
+- **`ci_tooling/check_config.py`** — validates `config.plist` with OpenCore's own `ocvalidate`.
+- **`ci_tooling/check_kernel_patches.py`** — reports whether the enabled kernel patches will apply,
+  and which variant will be used.
+- **`rebuild.sh`** — one-shot local build: payload image → PyInstaller → icons → ad-hoc signature.
 
-* You can, however, reinstall macOS with this patcher and retain your original data
+### Payload handling and GUI robustness
+- Payload disk image mounting **retries with progressive backoff** and cleans up partial mounts.
+- **Stale payload images left behind by earlier sessions are detached before mounting.** A hung
+  `hdiutil attach` could otherwise block "Build and Install OpenCore" indefinitely; mounts now have a
+  timeout and are validated before use.
+- Automatic patching **waits for the payloads to be ready** and aborts cleanly instead of writing inside
+  the signed app bundle.
+- Installer creation **no longer shows dialogs from a worker thread**, and restores the sleep settings on
+  error.
 
-Note 2: Currently, OpenCore Legacy Patcher officially supports patching to run macOS Big Sur through Tahoe installs. For older OSes, OpenCore may function; however, support is currently not provided from Dortania.
+Plus every upstream change up to `dortania/main` at `9970665`, including the rootless Wi-Fi setup,
+the revised 3802 Metal patch set and PatcherSupportPkg 2.0.14.
 
-* For macOS Mojave and Catalina support, we recommend the use of [dosdude1's patchers](http://dosdude1.com)
+## Credits and attribution
 
-## Getting Started
+> This product includes software developed by Dortania and OpenCore Legacy Patcher contributors.
 
-To start using the project, please see our in-depth guide:
+- **Dortania — OpenCore Legacy Patcher** (Dhinak G, Mykola Grymalyuk and contributors) — the project this
+  fork is derived from: <https://github.com/dortania/OpenCore-Legacy-Patcher>
+- **BridgePatcher** (Albert Steinhof and contributors) — <https://github.com/bridgepatcher/BridgePatcher>:
+  the payload-mount retry and guards, the macOS 27 KDK guard, the installer list ordering and the
+  installer-creation fixes were ported from their work.
+- **OCLP-CustoMac** (kgp-macPro) — <https://github.com/kgp-macPro/OCLP-CustoMac>: comparison and
+  inspiration for several improvements.
+- **Acidanthera** — OpenCorePkg, Lilu, WhateverGreen, AppleALC and the other kexts bundled by OCLP:
+  <https://github.com/acidanthera>
+- **Dortania** — PatcherSupportPkg, KdkSupportPkg, MetallibSupportPkg and the build repository.
+- **AppleDB** — the macOS installer catalogue used by the "Create macOS Installer" flow:
+  <https://github.com/appledb-project>
 
-* [OpenCore Legacy Patcher Guide](https://dortania.github.io/OpenCore-Legacy-Patcher/)
+Thanks to everyone who contributes to these projects.
 
-## Support
+## Component versions
 
-This project is offered on an AS-IS basis, we do not guarantee support for any issues that may arise. However, there is a community server with other passionate users and developers that can aid you:
+OpenCore **1.0.7** (1.0.8 is excluded: known boot regression), PatcherSupportPkg **2.0.14** and the
+upstream kext set. The exact versions live in `opencore_legacy_patcher/constants.py`.
 
-* [OpenCore Patcher Paradise Discord Server](https://discord.gg/rqdPgH8xSN)
-  * Keep in mind that the Discord server is maintained by the community, so we ask everyone to be respectful.
-  * Please review our docs on [how to debug with OpenCore](https://dortania.github.io/OpenCore-Legacy-Patcher/DEBUG.html) to gather important information to help others with troubleshooting.
+## Supported systems
 
-## Running from source
+macOS Tahoe (26.x) on legacy Macs, as supported by OpenCore Legacy Patcher 3.0.0.
+macOS 27 "Golden Gate" and newer are **not** supported: Apple dropped Intel Macs in those releases.
 
-To run the project from source, see here: [Build and run from source](./SOURCE.md)
+## Building from source
 
-## Credits
+Requirements: macOS, Python 3.11 and the packages listed in `requirements.txt`.
 
-* [Acidanthera](https://github.com/Acidanthera)
-  * OpenCorePkg, as well as many of the core kexts and tools
-* [DhinakG](https://github.com/DhinakG)
-  * Main co-author
-* [Khronokernel](https://github.com/Khronokernel)
-  * Main co-author
-* [Ausdauersportler](https://github.com/Ausdauersportler)
-  * iMacs Metal GPUs Upgrade Patch set and documentation
-  * Great amounts of help with debugging, and code suggestions
-* [vit9696](https://github.com/vit9696)
-  * Endless amount of help troubleshooting, determining fixes and writing patches
-* [EduCovas](https://github.com/covasedu)
-  * macOS Tahoe patch set
-  * [non-Metal patch set](https://github.com/moraea/non-metal-frameworks) for nVidia Tesla/Fermi/Maxwell/Pascal, AMD TeraScale 1/2, and Intel Core 1st/2nd Generation GPUs
-  * [3802 Metal patch set](https://github.com/moraea/misc-patches/tree/main/3802-Metal-15) and [MetallibSupportPkg](https://github.com/dortania/MetallibSupportPkg) for nVidia Kepler and Intel Core 3rd/4th Generation GPUs
-  * Metal bundle patches and shims for [nVidia Kepler](https://github.com/moraea/misc-patches/tree/main/Kepler%2013%2B), [AMD GCN 1 - 4](https://github.com/moraea/misc-patches/tree/main/GCN%2013%2B), and [AMD GCN 5 (Vega)](https://github.com/moraea/misc-patches/tree/main/vega%2013%2B)
-  * [IOSurface offset patches](https://github.com/moraea/misc-patches/tree/main/Sonoma%2014.4%20IOSurface) for nVidia Kepler, AMD GCN 1 - 5, and Intel Core 3rd - 6th Generation GPUs
-  * [legacy Wi-Fi patch set](https://github.com/moraea/unsupported-wifi-patches) restores functionality for Wi-Fi cards in all 2007 - 2017 models
-  * [T1 patch set](https://github.com/moraea/misc-patches/tree/main/T1-Patch) restores Touch ID, Apple Pay, and other secure functionality in 2016 - 2017 models
-  * AppleGVA downgrade for accelerated video decoding on 2012 - 2016 models
-  * OpenCL and OpenGL downgrade for AMD GCN
-  * [USB 1 patch](https://github.com/moraea/misc-patches/tree/main/IOUSBHostFamily-14.4)
-* [ASentientHedgehog](https://github.com/moosethegoose2213)
-  * [non-Metal patch set](https://github.com/moraea/non-metal-frameworks) for nVidia Tesla/Fermi/Maxwell/Pascal, AMD TeraScale 1/2, and Intel Core 1st/2nd Generation GPUs
-* [ASentientBot](https://github.com/ASentientBot)
-  * macOS Tahoe patch set
-  * 3802 MTLCompiler, 31001 MTLCompiler, T1, WiFi patch sets
-  * [dsce](https://github.com/moraea/dsce) and [shared code](https://github.com/moraea/moraea-common) used by some other patches
-* [cdf](https://github.com/cdf)
-  * Mac Pro on OpenCore Patch set and documentation
-  * [Innie](https://github.com/cdf/Innie) and [NightShiftEnabler](https://github.com/cdf/NightShiftEnabler)
-* [Syncretic](https://forums.macrumors.com/members/syncretic.1173816/)
-  * [AAAMouSSE](https://forums.macrumors.com/threads/mp3-1-others-sse-4-2-emulation-to-enable-amd-metal-driver.2206682/), [telemetrap](https://forums.macrumors.com/threads/mp3-1-others-sse-4-2-emulation-to-enable-amd-metal-driver.2206682/post-28447707) and [SurPlus](https://github.com/reenigneorcim/SurPlus)
-* [dosdude1](https://github.com/dosdude1)
-  * Main author of the [original GUI](https://github.com/dortania/OCLP-GUI)
-  * Development of previous patchers, laying out much of what needs to be patched
-* [parrotgeek1](https://github.com/parrotgeek1)
-  * [VMM Patch Set](https://github.com/dortania/OpenCore-Legacy-Patcher/blob/4a8f61a01da72b38a4b2250386cc4b497a31a839/payloads/Config/config.plist#L1222-L1281)
-* [BarryKN](https://github.com/BarryKN)
-  * Development of previous patchers, laying out much of what needs to be patched
-* [mario_bros_tech](https://github.com/mariobrostech) and the rest of the Unsupported Mac Discord
-  * Catalyst that started OpenCore Legacy Patcher
-* [arter97](https://github.com/arter97/)
-  * [SimpleMSR](https://github.com/arter97/SimpleMSR/) to disable firmware throttling in Nehalem+ MacBooks without batteries
-* [Mr.Macintosh](https://mrmacintosh.com)
-  * Endless hours helping architect and troubleshoot many portions of the project
-* [flagers](https://github.com/flagersgit)
-  * Aid with Nvidia Web Driver research and development
-  * [non-Metal patch set](https://github.com/moraea/non-metal-frameworks) for nVidia Tesla/Fermi/Maxwell/Pascal, AMD TeraScale 1/2, and Intel Core 1st/2nd Generation GPUs
-  * [Metal bundle interposer](https://github.com/moraea/misc-patches/tree/main/sequoia%2031001%20interposer) for AMD GCN 1 - 5 and Intel Core 5th/6th Generation GPUs
-  * LegacyRVPL, SnapshotIsKill, etc. to aid in rapid testing and development
-* [joevt](https://github.com/joevt)
-  * [FixPCIeLinkrate](https://github.com/joevt/joevtApps)
-* [Jazzzny](https://github.com/Jazzzny)
-  * Research and various contributions to the project
-  * UEFI Legacy XHCI research and development
-  * NVIDIA OpenCL research and development
-  * `MacBook5,2` research and development
-    * LegacyKeyboardInjector
-  * Pre-Ivy Bridge Aquantia Ethernet Patch
-  * Non-Metal Photo Booth Patch for Monterey+
-  * GUI and Backend Development
-    * Updater UI
-    * macOS Downloader UI
-    * Downloader UI
-    * USB Top Case probing
-    * Developer root patching
-  * Vaulting implementation
-  * macOS 15 3802 Helios Research
-  * UEFI bootx64.efi research
-  * universal2 build research
-  * Various documentation contributions
-* [crystall1nedev](https://github.com/crystall1nedev)
-  * Various patcher and PatcherSupportPkg contributions
-* Amazing users who've graciously donate hardware:
-  * [JohnD](https://forums.macrumors.com/members/johnd.53633/) - 2013 Mac Pro
-  * [SpiGAndromeda](https://github.com/SpiGAndromeda) - AMD Vega 64
-  * [turbomacs](https://github.com/turbomacs) - 2014 5k iMac
-  * [vinaypundith](https://forums.macrumors.com/members/vinaypundith.1212357/) - MacBook7,1
-   * [ThatStella7922](https://github.com/ThatStella7922) - 2017 13" MacBook Pro (A1708)
-  * zephar - 2008 Mac Pro
-  * jazo97 - 2011 15" MacBook Pro
-  * And others (reach out if we forgot you!)
-* MacRumors and Unsupported Mac Communities
-  * Endless testing and reporting issues
-* Apple
-  * for macOS and many of the kexts, frameworks and other binaries we reimplemented into newer OSes
+```bash
+python3.11 -m pip install -r requirements.txt
+bash rebuild.sh
+```
+
+`rebuild.sh` rebuilds the payload image, runs PyInstaller, embeds the app icons and re-signs the bundle
+ad-hoc; the result is `dist/OpenCore-W.app`.
+Individual steps can be skipped with `--skip-components`, `--skip-config-check`, `--skip-kernel-check`.
+
+## License
+
+See [LICENSE.txt](LICENSE.txt). Redistribution and use are permitted under its terms, which require
+keeping the copyright notice and the acknowledgement above, and prohibit using the names
+"OpenCore Legacy Patcher", "Dortania", "Dhinak G" or "Mykola Grymalyuk" to endorse derived products.
+
+## Links
+
+- Upstream project: <https://github.com/dortania/OpenCore-Legacy-Patcher>
+- Upstream documentation: <https://dortania.github.io/OpenCore-Legacy-Patcher/>
+- Upstream releases: <https://github.com/dortania/OpenCore-Legacy-Patcher/releases>
+- Fork changelog: [CHANGELOG.md](CHANGELOG.md)
