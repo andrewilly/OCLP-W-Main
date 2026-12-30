@@ -1,70 +1,172 @@
+<div align="center">
+
+<img src="docs/images/OC-W.png" alt="OpenCore-W" width="160" />
+
 # OpenCore-W
 
-**Unofficial fork of [OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher)**
+**An independent community fork of [OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher)**
+
+Bringing macOS 26 Tahoe to Macs Apple no longer supports — with a focus on reliability and verifiable patches.
+
+[![Version](https://img.shields.io/badge/version-3.0.0%2Bw9-blue)](CHANGELOG.md)
+[![License](https://img.shields.io/badge/license-BSD--3--Clause%20%2B%20attribution-lightgrey)](LICENSE.txt)
+[![Platform](https://img.shields.io/badge/platform-macOS%2026%20Tahoe-black)](https://github.com/dortania/OpenCore-Legacy-Patcher)
+[![Upstream](https://img.shields.io/badge/upstream-dortania%2FOpenCore--Legacy--Patcher-orange)](https://github.com/dortania/OpenCore-Legacy-Patcher)
+
+</div>
+
+---
 
 > [!CAUTION]
-> OpenCore-W is an independent community fork. It is **not affiliated with, maintained by or endorsed by
-> Dortania**. It is provided "as is", without warranty of any kind — use it at your own risk.
+> **Unofficial fork.** OpenCore-W is an independent community project. It is **not affiliated with,
+> maintained by or endorsed by Dortania**. It is provided "as is", without warranty of any kind — use
+> it at your own risk, and keep a backup of your data.
 > For the official project, support and documentation, see
 > [Dortania's OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher) and the
 > [official documentation](https://dortania.github.io/OpenCore-Legacy-Patcher/).
 
-## What this is
+---
 
-OpenCore-W starts from Dortania's OpenCore Legacy Patcher 3.0.0 line and follows its `main` branch,
-keeping the upstream patch sets, payloads and documentation while adding a set of fixes and tooling
+## What is OpenCore-W?
+
+OpenCore-W starts from Dortania's OpenCore Legacy Patcher 3.0.0 line and follows its `main` branch. It
+keeps the upstream patch sets, payloads and documentation, and adds a set of fixes and tooling
 improvements developed locally.
 
-Current line: **3.0.0+w9** — based on OpenCore Legacy Patcher `3.0.0-rc.6`, with merges of `dortania/main`
-up to commit `9970665` (December 25, 2026). See [CHANGELOG.md](CHANGELOG.md) for the per-release details.
+The goal is not to replace upstream, but to make the parts that fail *quietly* — a kernel patch that
+does not match, a missing Kernel Debug Kit, a payload image that refuses to mount — either **work** or
+**say so out loud**.
 
-## What this fork adds
+**Current line:** `3.0.0+w9` — based on OpenCore Legacy Patcher `3.0.0-rc.6`, with merges of
+`dortania/main` up to [`9970665`](https://github.com/dortania/OpenCore-Legacy-Patcher/commit/9970665)
+(December 25, 2026).
+
+## Highlights
+
+### Kernel patches you can trust
+
+OpenCore kernel patches that use `Find`/`Mask` never fail loudly: if the bytes do not match, the patch
+is silently skipped — and the protection it was meant to provide is simply gone.
+
+OpenCore-W checks whether the byte-precise IOHIDFamily patch actually matches the kernel that is
+booting (`opencore_legacy_patcher/support/kernel_patch_check.py`):
+
+- the kernel collections are searched with full support for OpenCore's `Mask` semantics (bit set = must
+  match, bit clear = wildcard);
+- if the byte pattern is not found, a **symbol-based variant** is enabled automatically instead of
+  shipping a no-op;
+- the same check runs before every build (`ci_tooling/check_kernel_patches.py`, step `0c` of
+  `rebuild.sh`) and prints exactly which variant will be used.
+
+### Local-first Kernel Debug Kit handling
+
+- The patcher looks for a usable KDK **before** showing any download UI: installed in
+  `/Library/Developer/KDKs`, or restorable from a local `.pkg` backup.
+- The "Downloading…" frame appears only when a download is really required.
+- When building an installer USB, the KDK chainload also prefers local copies — an installed `.kdk`,
+  local `.pkg` backups, local disk images — so an offline installer can be prepared.
+- KDKs for macOS 27 "Golden Gate" and newer are refused with a clear message: those releases require
+  Apple Silicon, so downloading one would only waste time.
 
 ### Installer creation and downloads
+
 - **Chunked macOS installer downloader** with per-chunk retry and resume.
-- **KDK chainloading into the USB installer** looks for a local copy first (installed `.kdk`, local `.pkg`
-  backups, local disk images) before falling back to the network, so an installer can be prepared offline.
-- **The patcher checks for a locally available KDK before showing any download UI** (installed in
-  `/Library/Developer/KDKs`, or restorable from a `.pkg` backup); the "Downloading…" frame appears only
-  when a download is really needed.
-- **KDKs for macOS 27 "Golden Gate" and newer are refused** with a clear message instead of attempting a
-  pointless download (those releases require Apple Silicon).
-- **Installer list shows the newest macOS release at the top** (the AppleDB catalogue is sorted oldest to
-  newest) and tolerates entries without a release date.
-
-### Kernel patches
-- **`opencore_legacy_patcher/support/kernel_patch_check.py`** probes the booted system's kernel
-  collections and verifies whether a byte-precise kernel patch (honouring OpenCore's `Find`/`Mask`
-  semantics) can actually apply.
-- If the byte-precise IOHIDFamily patch does not match the running kernel, the patcher automatically
-  enables a **symbol-based variant** instead of silently shipping a no-op.
-
-### Build and validation guards
-- **`ci_tooling/check_components.py`** — compares OpenCore / PatcherSupportPkg / kext versions with upstream.
-- **`ci_tooling/check_config.py`** — validates `config.plist` with OpenCore's own `ocvalidate`.
-- **`ci_tooling/check_kernel_patches.py`** — reports whether the enabled kernel patches will apply,
-  and which variant will be used.
-- **`rebuild.sh`** — one-shot local build: payload image → PyInstaller → icons → ad-hoc signature.
-
-### Payload handling and GUI robustness
-- Payload disk image mounting **retries with progressive backoff** and cleans up partial mounts.
-- **Stale payload images left behind by earlier sessions are detached before mounting.** A hung
-  `hdiutil attach` could otherwise block "Build and Install OpenCore" indefinitely; mounts now have a
-  timeout and are validated before use.
-- Automatic patching **waits for the payloads to be ready** and aborts cleanly instead of writing inside
-  the signed app bundle.
-- Installer creation **no longer shows dialogs from a worker thread**, and restores the sleep settings on
+- **Installer list shows the newest macOS release at the top** — the AppleDB catalogue is sorted oldest
+  to newest, which makes it easy to pick an outdated macOS by mistake — and tolerates entries without
+  a release date instead of failing the whole list.
+- Installer creation no longer shows dialogs from a worker thread, and restores the sleep settings on
   error.
 
-Plus every upstream change up to `dortania/main` at `9970665`, including the rootless Wi-Fi setup,
-the revised 3802 Metal patch set and PatcherSupportPkg 2.0.14.
+### Payload handling that does not hang
+
+- Payload disk image mounting **retries with progressive backoff**.
+- **Stale payload images left behind by an earlier session are detached before mounting.** A hung
+  `hdiutil attach` on an already-attached image used to block "Build and Install OpenCore" forever; it
+  now has a timeout, and a mount is only considered good after it has been validated.
+- Automatic patching waits for the payloads to be ready and aborts cleanly, instead of writing inside
+  the signed app bundle (which breaks the signature and triggers repeated password prompts).
+
+### Build and validation guards
+
+| Script | Purpose |
+| --- | --- |
+| `ci_tooling/check_components.py` | Compares OpenCore / PatcherSupportPkg / kext versions against upstream |
+| `ci_tooling/check_config.py` | Validates `config.plist` with OpenCore's own `ocvalidate` |
+| `ci_tooling/check_kernel_patches.py` | Reports whether the enabled kernel patches will apply, and which variant is used |
+| `rebuild.sh` | One-shot local build: payload image → PyInstaller → icons → ad-hoc signature |
+
+## How it compares to upstream
+
+As of OpenCore Legacy Patcher `3.0.0-rc.6`:
+
+| Area | Upstream OCLP | OpenCore-W |
+| --- | --- | --- |
+| Byte-precise kernel patches | Applied as shipped; no match means no patch, silently | Probed against the booted kernel, with a symbol-based fallback |
+| KDK availability check | Download UI shown before the local state is known | Local KDK (installed or backup) detected first; no network when it is present |
+| Installer KDK chainload | Downloads from the network | Local-first, falls back to the network |
+| macOS 27+ KDKs | Attempted | Refused with an explicit message |
+| Payload image mount | Single attempt | Retry + backoff, stale-image cleanup, timeout, validation |
+| Installer list order | Oldest first (AppleDB order) | Newest first, preselected |
+| Build guards | — | Component, config and kernel-patch checks integrated in `rebuild.sh` |
+
+Everything else — patch sets, payloads, documentation — is upstream's work, and it is where most of the
+credit belongs. See [CHANGELOG.md](CHANGELOG.md) for the full, per-release list of fork changes.
+
+## Component versions
+
+| Component | Version |
+| --- | --- |
+| OpenCore | **1.0.7** (1.0.8 is excluded: known boot regression) |
+| PatcherSupportPkg | **2.0.14** |
+| Kexts | upstream set, tracked in `opencore_legacy_patcher/constants.py` |
+
+## Supported systems
+
+macOS Tahoe (26.x) on legacy Macs, to the extent that OpenCore Legacy Patcher 3.0.0 supports them.
+CURRENTLY TESTED ON: **MacBookPro9,2** (MacBook Pro 13", mid-2012), macOS 26.7.x.
+
+macOS 27 "Golden Gate" and newer are **not** supported: Apple dropped Intel Macs in those releases.
+
+> [!NOTE]
+> A clean install of macOS Tahoe from a USB installer is not possible on Macs whose GPU driver was
+> removed from the installer environment (for example Intel HD 4000): the installer cannot initialise
+> the display. Use *System Settings → Software Update* for updates, or install to a second APFS volume
+> from a running system. This is an upstream limitation, not something this fork changes.
+
+## Building from source
+
+Requirements: macOS, Python 3.11 and the packages in [`requirements.txt`](requirements.txt).
+
+```bash
+python3.11 -m pip install -r requirements.txt
+bash rebuild.sh
+```
+
+`rebuild.sh` rebuilds the payload image, runs PyInstaller, embeds the app icons and re-signs the bundle
+ad-hoc. The result is `dist/OpenCore-W.app`.
+
+Individual steps can be skipped with `--skip-components`, `--skip-config-check` and
+`--skip-kernel-check`.
+
+No prebuilt binaries are published from this repository at this time.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `opencore_legacy_patcher/` | The patcher application: EFI builder, system volume patching, GUI, support libraries |
+| `payloads/` | Kexts, OpenCore binaries, USB maps, configuration template and icons |
+| `ci_tooling/` | Build, packaging and validation tooling (including the guard scripts above) |
+| `docs/` | Upstream documentation sources |
+| `CHANGELOG.md` | Fork changelog, release by release |
+| `rebuild.sh` | Local build script |
 
 ## Credits and attribution
 
 > This product includes software developed by Dortania and OpenCore Legacy Patcher contributors.
 
-- **Dortania — OpenCore Legacy Patcher** (Dhinak G, Mykola Grymalyuk and contributors) — the project this
-  fork is derived from: <https://github.com/dortania/OpenCore-Legacy-Patcher>
+- **Dortania — OpenCore Legacy Patcher** (Dhinak G, Mykola Grymalyuk and contributors) — the project
+  this fork is derived from: <https://github.com/dortania/OpenCore-Legacy-Patcher>
 - **BridgePatcher** (Albert Steinhof and contributors) — <https://github.com/bridgepatcher/BridgePatcher>:
   the payload-mount retry and guards, the macOS 27 KDK guard, the installer list ordering and the
   installer-creation fixes were ported from their work.
@@ -77,29 +179,6 @@ the revised 3802 Metal patch set and PatcherSupportPkg 2.0.14.
   <https://github.com/appledb-project>
 
 Thanks to everyone who contributes to these projects.
-
-## Component versions
-
-OpenCore **1.0.7** (1.0.8 is excluded: known boot regression), PatcherSupportPkg **2.0.14** and the
-upstream kext set. The exact versions live in `opencore_legacy_patcher/constants.py`.
-
-## Supported systems
-
-macOS Tahoe (26.x) on legacy Macs, as supported by OpenCore Legacy Patcher 3.0.0.
-macOS 27 "Golden Gate" and newer are **not** supported: Apple dropped Intel Macs in those releases.
-
-## Building from source
-
-Requirements: macOS, Python 3.11 and the packages listed in `requirements.txt`.
-
-```bash
-python3.11 -m pip install -r requirements.txt
-bash rebuild.sh
-```
-
-`rebuild.sh` rebuilds the payload image, runs PyInstaller, embeds the app icons and re-signs the bundle
-ad-hoc; the result is `dist/OpenCore-W.app`.
-Individual steps can be skipped with `--skip-components`, `--skip-config-check`, `--skip-kernel-check`.
 
 ## License
 
