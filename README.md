@@ -148,7 +148,19 @@ ad-hoc. The result is `dist/OpenCore-W.app`.
 Individual steps can be skipped with `--skip-components`, `--skip-config-check` and
 `--skip-kernel-check`.
 
-No prebuilt binaries are published from this repository at this time.
+### Prebuilt release
+
+See [Releases](https://github.com/andrewilly/OCLP-W-Main/releases/latest) for the latest packages:
+
+- `OpenCore-Patcher.pkg` — installer (app + privileged helper + payloads)
+- `OpenCore-Patcher-Uninstaller.pkg` — uninstaller
+
+The packages are **ad-hoc signed** (no Developer ID, not notarized): on first launch macOS will ask for
+confirmation — right-click the app → **Open**, or run:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/OpenCore-W.app"
+```
 
 ## Repository layout
 
