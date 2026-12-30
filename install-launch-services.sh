@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installa LaunchAgents e LaunchDaemons per OpenCore-W
-PAYLOADS="/Users/andrerizzo/Downloads/OCLP-W-main/payloads/Launch Services"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PAYLOADS="$SCRIPT_DIR/payloads/Launch Services"
 
 echo "=== Installazione Launch Services per OpenCore-W ==="
 
